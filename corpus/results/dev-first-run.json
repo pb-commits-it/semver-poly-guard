@@ -1,0 +1,1473 @@
+{
+  "tool": "semver-poly-guard 0.1.0",
+  "host": {
+    "cpu": "AMD Ryzen 7 9700X (16 logical CPUs)",
+    "logical_cpus": 16,
+    "os": "Linux 7.0.0-42-generic",
+    "load_1min_before": 62.42,
+    "load_1min_after": 55.1
+  },
+  "rows": [
+    {
+      "id": "pypi-markupsafe-2.1.0-soft-unicode",
+      "ecosystem": "pypi",
+      "package": "markupsafe",
+      "old": "2.0.1",
+      "new": "2.1.0",
+      "exit_code": 1,
+      "complete": true,
+      "counts": {
+        "breaking": 1,
+        "semantic": 0,
+        "review": 1,
+        "additive": 0
+      },
+      "bytes": 56317,
+      "seconds": 0.0413080770522356,
+      "median_seconds": null,
+      "kind": "removed-export",
+      "symbol": "markupsafe.soft_unicode",
+      "outcome": "caught",
+      "evidence": [
+        {
+          "severity": "breaking",
+          "rule": "PY-REMOVED-EXPORT",
+          "symbol": "markupsafe.soft_unicode",
+          "message": "function `soft_unicode` is no longer importable from `markupsafe`"
+        }
+      ]
+    },
+    {
+      "id": "pypi-itsdangerous-2.1.0-json",
+      "ecosystem": "pypi",
+      "package": "itsdangerous",
+      "old": "2.0.1",
+      "new": "2.1.0",
+      "exit_code": 1,
+      "complete": true,
+      "counts": {
+        "breaking": 5,
+        "semantic": 0,
+        "review": 0,
+        "additive": 0
+      },
+      "bytes": 34002,
+      "seconds": 0.023700912948697805,
+      "median_seconds": null,
+      "kind": "removed-export",
+      "symbol": "itsdangerous.json",
+      "outcome": "caught",
+      "evidence": [
+        {
+          "severity": "breaking",
+          "rule": "PY-REMOVED-EXPORT",
+          "symbol": "itsdangerous.json",
+          "message": "variable `json` is no longer importable from `itsdangerous`"
+        }
+      ]
+    },
+    {
+      "id": "pypi-itsdangerous-2.1.0-jws-module",
+      "ecosystem": "pypi",
+      "package": "itsdangerous",
+      "old": "2.0.1",
+      "new": "2.1.0",
+      "exit_code": 1,
+      "complete": true,
+      "counts": {
+        "breaking": 5,
+        "semantic": 0,
+        "review": 0,
+        "additive": 0
+      },
+      "bytes": 34002,
+      "seconds": 0.03402255708351731,
+      "median_seconds": null,
+      "kind": "removed-submodule",
+      "symbol": "itsdangerous.jws",
+      "outcome": "caught",
+      "evidence": [
+        {
+          "severity": "breaking",
+          "rule": "PY-REMOVED-MODULE",
+          "symbol": "itsdangerous.jws",
+          "message": "public module `itsdangerous.jws` no longer exists"
+        }
+      ]
+    },
+    {
+      "id": "pypi-jinja2-3.1.0-escape",
+      "ecosystem": "pypi",
+      "package": "jinja2",
+      "old": "3.0.3",
+      "new": "3.1.0",
+      "exit_code": 1,
+      "complete": true,
+      "counts": {
+        "breaking": 24,
+        "semantic": 0,
+        "review": 7,
+        "additive": 4
+      },
+      "bytes": 266195,
+      "seconds": 0.32764663686975837,
+      "median_seconds": null,
+      "kind": "removed-export",
+      "symbol": "jinja2.escape",
+      "outcome": "caught",
+      "evidence": [
+        {
+          "severity": "breaking",
+          "rule": "PY-REMOVED-EXPORT",
+          "symbol": "jinja2.escape",
+          "message": "function `escape` is no longer importable from `jinja2`"
+        }
+      ]
+    },
+    {
+      "id": "pypi-jinja2-3.1.0-contextfunction",
+      "ecosystem": "pypi",
+      "package": "jinja2",
+      "old": "3.0.3",
+      "new": "3.1.0",
+      "exit_code": 1,
+      "complete": true,
+      "counts": {
+        "breaking": 24,
+        "semantic": 0,
+        "review": 7,
+        "additive": 4
+      },
+      "bytes": 266195,
+      "seconds": 0.31567797623574734,
+      "median_seconds": null,
+      "kind": "removed-export",
+      "symbol": "jinja2.contextfunction",
+      "outcome": "caught",
+      "evidence": [
+        {
+          "severity": "breaking",
+          "rule": "PY-REMOVED-EXPORT",
+          "symbol": "jinja2.contextfunction",
+          "message": "function `contextfunction` is no longer importable from `jinja2`"
+        }
+      ]
+    },
+    {
+      "id": "pypi-werkzeug-2.1.0-safe-str-cmp",
+      "ecosystem": "pypi",
+      "package": "werkzeug",
+      "old": "2.0.3",
+      "new": "2.1.0",
+      "exit_code": 1,
+      "complete": true,
+      "counts": {
+        "breaking": 97,
+        "semantic": 0,
+        "review": 37,
+        "additive": 12
+      },
+      "bytes": 513867,
+      "seconds": 0.5889692567288876,
+      "median_seconds": null,
+      "kind": "removed-export",
+      "symbol": "werkzeug.security.safe_str_cmp",
+      "outcome": "caught",
+      "evidence": [
+        {
+          "severity": "breaking",
+          "rule": "PY-REMOVED-EXPORT",
+          "symbol": "werkzeug.security.safe_str_cmp",
+          "message": "function `safe_str_cmp` is no longer importable from `werkzeug.security`"
+        }
+      ]
+    },
+    {
+      "id": "pypi-werkzeug-2.1.0-baseresponse",
+      "ecosystem": "pypi",
+      "package": "werkzeug",
+      "old": "2.0.3",
+      "new": "2.1.0",
+      "exit_code": 1,
+      "complete": true,
+      "counts": {
+        "breaking": 97,
+        "semantic": 0,
+        "review": 37,
+        "additive": 12
+      },
+      "bytes": 513867,
+      "seconds": 0.22983232093974948,
+      "median_seconds": null,
+      "kind": "removed-export",
+      "symbol": "werkzeug.wrappers.BaseResponse",
+      "outcome": "caught",
+      "evidence": [
+        {
+          "severity": "breaking",
+          "rule": "PY-REMOVED-EXPORT",
+          "symbol": "werkzeug.wrappers.BaseResponse",
+          "message": "class `BaseResponse` is no longer importable from `werkzeug.wrappers`"
+        }
+      ]
+    },
+    {
+      "id": "pypi-werkzeug-2.1.0-url-encode-encode-keys",
+      "ecosystem": "pypi",
+      "package": "werkzeug",
+      "old": "2.0.3",
+      "new": "2.1.0",
+      "exit_code": 1,
+      "complete": true,
+      "counts": {
+        "breaking": 97,
+        "semantic": 0,
+        "review": 37,
+        "additive": 12
+      },
+      "bytes": 513867,
+      "seconds": 0.4879128271713853,
+      "median_seconds": null,
+      "kind": "removed-parameter",
+      "symbol": "werkzeug.urls.url_encode",
+      "outcome": "missed",
+      "evidence": []
+    },
+    {
+      "id": "pypi-flask-2.3.0-jsonencoder",
+      "ecosystem": "pypi",
+      "package": "flask",
+      "old": "2.2.5",
+      "new": "2.3.0",
+      "exit_code": 1,
+      "complete": true,
+      "counts": {
+        "breaking": 32,
+        "semantic": 0,
+        "review": 13,
+        "additive": 0
+      },
+      "bytes": 198787,
+      "seconds": 0.6063557430170476,
+      "median_seconds": null,
+      "kind": "removed-export",
+      "symbol": "flask.json.JSONEncoder",
+      "outcome": "caught",
+      "evidence": [
+        {
+          "severity": "breaking",
+          "rule": "PY-REMOVED-EXPORT",
+          "symbol": "flask.json.JSONEncoder",
+          "message": "class `JSONEncoder` is no longer importable from `flask.json`"
+        }
+      ]
+    },
+    {
+      "id": "pypi-flask-2.3.0-before-first-request",
+      "ecosystem": "pypi",
+      "package": "flask",
+      "old": "2.2.5",
+      "new": "2.3.0",
+      "exit_code": 1,
+      "complete": true,
+      "counts": {
+        "breaking": 32,
+        "semantic": 0,
+        "review": 13,
+        "additive": 0
+      },
+      "bytes": 198787,
+      "seconds": 0.2663743603043258,
+      "median_seconds": null,
+      "kind": "removed-method",
+      "symbol": "flask.Flask.before_first_request",
+      "outcome": "caught",
+      "evidence": [
+        {
+          "severity": "breaking",
+          "rule": "PY-REMOVED-MEMBER",
+          "symbol": "flask.Flask.before_first_request",
+          "message": "method `before_first_request` was removed from `flask.Flask`"
+        }
+      ]
+    },
+    {
+      "id": "pypi-click-8.1.0-path-param-order",
+      "ecosystem": "pypi",
+      "package": "click",
+      "old": "8.0.4",
+      "new": "8.1.0",
+      "exit_code": 1,
+      "complete": true,
+      "counts": {
+        "breaking": 8,
+        "semantic": 0,
+        "review": 3,
+        "additive": 2
+      },
+      "bytes": 193886,
+      "seconds": 0.2474092380143702,
+      "median_seconds": null,
+      "kind": "positional-reorder",
+      "symbol": "click.types.Path.__init__",
+      "outcome": "missed",
+      "evidence": []
+    },
+    {
+      "id": "pypi-click-8.1.0-get-terminal-size",
+      "ecosystem": "pypi",
+      "package": "click",
+      "old": "8.0.4",
+      "new": "8.1.0",
+      "exit_code": 1,
+      "complete": true,
+      "counts": {
+        "breaking": 8,
+        "semantic": 0,
+        "review": 3,
+        "additive": 2
+      },
+      "bytes": 193886,
+      "seconds": 0.178397661074996,
+      "median_seconds": null,
+      "kind": "removed-export",
+      "symbol": "click.get_terminal_size",
+      "outcome": "caught",
+      "evidence": [
+        {
+          "severity": "breaking",
+          "rule": "PY-REMOVED-EXPORT",
+          "symbol": "click.get_terminal_size",
+          "message": "function `get_terminal_size` is no longer importable from `click`"
+        }
+      ]
+    },
+    {
+      "id": "pypi-click-8.1.0-parameter-autocompletion",
+      "ecosystem": "pypi",
+      "package": "click",
+      "old": "8.0.4",
+      "new": "8.1.0",
+      "exit_code": 1,
+      "complete": true,
+      "counts": {
+        "breaking": 8,
+        "semantic": 0,
+        "review": 3,
+        "additive": 2
+      },
+      "bytes": 193886,
+      "seconds": 0.10958153288811445,
+      "median_seconds": null,
+      "kind": "removed-parameter",
+      "symbol": "click.core.Parameter.__init__",
+      "outcome": "missed",
+      "evidence": []
+    },
+    {
+      "id": "pypi-markdown-3.4-tableprocessor-config",
+      "ecosystem": "pypi",
+      "package": "markdown",
+      "old": "3.3.7",
+      "new": "3.4",
+      "exit_code": 1,
+      "complete": true,
+      "counts": {
+        "breaking": 18,
+        "semantic": 0,
+        "review": 5,
+        "additive": 6
+      },
+      "bytes": 191041,
+      "seconds": 0.13733660336583853,
+      "median_seconds": null,
+      "kind": "new-required-parameter",
+      "symbol": "markdown.extensions.tables.TableProcessor.__init__",
+      "outcome": "missed",
+      "evidence": []
+    },
+    {
+      "id": "pypi-markdown-3.4-isblocklevel",
+      "ecosystem": "pypi",
+      "package": "markdown",
+      "old": "3.3.7",
+      "new": "3.4",
+      "exit_code": 1,
+      "complete": true,
+      "counts": {
+        "breaking": 18,
+        "semantic": 0,
+        "review": 5,
+        "additive": 6
+      },
+      "bytes": 191041,
+      "seconds": 0.08354160096496344,
+      "median_seconds": null,
+      "kind": "removed-export",
+      "symbol": "markdown.util.isBlockLevel",
+      "outcome": "caught",
+      "evidence": [
+        {
+          "severity": "breaking",
+          "rule": "PY-REMOVED-EXPORT",
+          "symbol": "markdown.util.isBlockLevel",
+          "message": "function `isBlockLevel` is no longer importable from `markdown.util`"
+        }
+      ]
+    },
+    {
+      "id": "pypi-matplotlib-3.9.0-cm-get-cmap",
+      "ecosystem": "pypi",
+      "package": "matplotlib",
+      "old": "3.8.4",
+      "new": "3.9.0",
+      "exit_code": 1,
+      "complete": false,
+      "counts": {
+        "breaking": 127,
+        "semantic": 0,
+        "review": 107,
+        "additive": 128
+      },
+      "bytes": 19920311,
+      "seconds": 5.720285722054541,
+      "median_seconds": null,
+      "kind": "removed-export",
+      "symbol": "matplotlib.cm.get_cmap",
+      "outcome": "caught",
+      "evidence": [
+        {
+          "severity": "breaking",
+          "rule": "PY-REMOVED-EXPORT",
+          "symbol": "matplotlib.cm.get_cmap",
+          "message": "variable `get_cmap` is no longer importable from `matplotlib.cm`"
+        }
+      ]
+    },
+    {
+      "id": "pypi-matplotlib-3.9.0-cursor-keyword-only",
+      "ecosystem": "pypi",
+      "package": "matplotlib",
+      "old": "3.8.4",
+      "new": "3.9.0",
+      "exit_code": 1,
+      "complete": false,
+      "counts": {
+        "breaking": 127,
+        "semantic": 0,
+        "review": 107,
+        "additive": 128
+      },
+      "bytes": 19920311,
+      "seconds": 5.694973750039935,
+      "median_seconds": null,
+      "kind": "positional-to-keyword-only",
+      "symbol": "matplotlib.widgets.Cursor.__init__",
+      "outcome": "indeterminate",
+      "evidence": []
+    },
+    {
+      "id": "pypi-matplotlib-3.9.0-grid-positions-raw",
+      "ecosystem": "pypi",
+      "package": "matplotlib",
+      "old": "3.8.4",
+      "new": "3.9.0",
+      "exit_code": 1,
+      "complete": false,
+      "counts": {
+        "breaking": 127,
+        "semantic": 0,
+        "review": 107,
+        "additive": 128
+      },
+      "bytes": 19920311,
+      "seconds": 4.558443455025554,
+      "median_seconds": null,
+      "kind": "removed-parameter",
+      "symbol": "matplotlib.gridspec.GridSpecBase.get_grid_positions",
+      "outcome": "flagged",
+      "evidence": [
+        {
+          "severity": "review",
+          "rule": "PY-PARAM-REMOVED",
+          "symbol": "matplotlib.gridspec.GridSpecBase.get_grid_positions",
+          "message": "parameter `raw` was removed (decorated with `_api.delete_parameter`, whose effect on the signature is unknown)"
+        }
+      ]
+    },
+    {
+      "id": "pypi-scikit-learn-1.2.0-load-boston",
+      "ecosystem": "pypi",
+      "package": "scikit-learn",
+      "old": "1.1.3",
+      "new": "1.2.0",
+      "exit_code": 1,
+      "complete": true,
+      "counts": {
+        "breaking": 510,
+        "semantic": 1,
+        "review": 195,
+        "additive": 403
+      },
+      "bytes": 41443836,
+      "seconds": 5.3586884420365095,
+      "median_seconds": null,
+      "kind": "removed-export",
+      "symbol": "sklearn.datasets.load_boston",
+      "outcome": "flagged",
+      "evidence": [
+        {
+          "severity": "review",
+          "rule": "PY-REMOVED-EXPORT",
+          "symbol": "sklearn.datasets.load_boston",
+          "message": "`load_boston` is no longer bound in `sklearn.datasets`; NEW defines a module `__getattr__` that may still provide it"
+        }
+      ]
+    },
+    {
+      "id": "pypi-scikit-learn-1.2.0-get-feature-names",
+      "ecosystem": "pypi",
+      "package": "scikit-learn",
+      "old": "1.1.3",
+      "new": "1.2.0",
+      "exit_code": 1,
+      "complete": true,
+      "counts": {
+        "breaking": 510,
+        "semantic": 1,
+        "review": 195,
+        "additive": 403
+      },
+      "bytes": 41443836,
+      "seconds": 3.9179908679798245,
+      "median_seconds": null,
+      "kind": "removed-method",
+      "symbol": "sklearn.feature_extraction.text.CountVectorizer.get_feature_names",
+      "outcome": "missed",
+      "evidence": []
+    },
+    {
+      "id": "pypi-scipy-1.14.0-simps",
+      "ecosystem": "pypi",
+      "package": "scipy",
+      "old": "1.13.1",
+      "new": "1.14.0",
+      "exit_code": 1,
+      "complete": false,
+      "counts": {
+        "breaking": 263,
+        "semantic": 0,
+        "review": 1014,
+        "additive": 311
+      },
+      "bytes": 79702805,
+      "seconds": 5.872535600326955,
+      "median_seconds": null,
+      "kind": "removed-export",
+      "symbol": "scipy.integrate.simps",
+      "outcome": "caught",
+      "evidence": [
+        {
+          "severity": "breaking",
+          "rule": "PY-REMOVED-EXPORT",
+          "symbol": "scipy.integrate.simps",
+          "message": "function `simps` is no longer importable from `scipy.integrate`"
+        }
+      ]
+    },
+    {
+      "id": "pypi-scipy-1.14.0-simpson-even",
+      "ecosystem": "pypi",
+      "package": "scipy",
+      "old": "1.13.1",
+      "new": "1.14.0",
+      "exit_code": 1,
+      "complete": false,
+      "counts": {
+        "breaking": 263,
+        "semantic": 0,
+        "review": 1014,
+        "additive": 311
+      },
+      "bytes": 79702805,
+      "seconds": 3.956958076916635,
+      "median_seconds": null,
+      "kind": "removed-parameter",
+      "symbol": "scipy.integrate.simpson",
+      "outcome": "flagged",
+      "evidence": [
+        {
+          "severity": "review",
+          "rule": "PY-PARAM-REMOVED",
+          "symbol": "scipy.integrate.simpson",
+          "message": "parameter `even` was removed (decorated with `_deprecate_positional_args`, whose effect on the signature is unknown)"
+        }
+      ]
+    },
+    {
+      "id": "pypi-numpy-1.24.0-histogram-normed",
+      "ecosystem": "pypi",
+      "package": "numpy",
+      "old": "1.23.5",
+      "new": "1.24.0",
+      "exit_code": 1,
+      "complete": false,
+      "counts": {
+        "breaking": 91,
+        "semantic": 0,
+        "review": 147,
+        "additive": 209
+      },
+      "bytes": 34323065,
+      "seconds": 12.089860781095922,
+      "median_seconds": null,
+      "kind": "removed-parameter",
+      "symbol": "numpy.histogram",
+      "outcome": "flagged",
+      "evidence": [
+        {
+          "severity": "review",
+          "rule": "PY-PARAM-REMOVED",
+          "symbol": "numpy.histogram",
+          "message": "parameter `normed` was removed (decorated with `array_function_dispatch`, whose effect on the signature is unknown)"
+        },
+        {
+          "severity": "review",
+          "rule": "PY-PARAM-REORDERED",
+          "symbol": "numpy.histogram",
+          "message": "positional parameters were reordered: `density` is now filled by position as well as by keyword (decorated with `array_function_dispatch`, whose effect on the signature is unknown)"
+        }
+      ]
+    },
+    {
+      "id": "pypi-numpy-1.24.0-maskedarray-mini",
+      "ecosystem": "pypi",
+      "package": "numpy",
+      "old": "1.23.5",
+      "new": "1.24.0",
+      "exit_code": 1,
+      "complete": false,
+      "counts": {
+        "breaking": 91,
+        "semantic": 0,
+        "review": 147,
+        "additive": 209
+      },
+      "bytes": 34323065,
+      "seconds": 10.625249776989222,
+      "median_seconds": null,
+      "kind": "removed-method",
+      "symbol": "numpy.ma.MaskedArray.mini",
+      "outcome": "indeterminate",
+      "evidence": []
+    },
+    {
+      "id": "pypi-numpy-1.18.0-random-bit-generator-ext",
+      "ecosystem": "pypi",
+      "package": "numpy",
+      "old": "1.17.5",
+      "new": "1.18.0",
+      "exit_code": 1,
+      "complete": false,
+      "counts": {
+        "breaking": 55,
+        "semantic": 0,
+        "review": 18,
+        "additive": 110
+      },
+      "bytes": 41078028,
+      "seconds": 2.9970237291418016,
+      "median_seconds": null,
+      "kind": "c-extension-removed",
+      "symbol": "numpy.random.bit_generator",
+      "outcome": "caught",
+      "evidence": [
+        {
+          "severity": "breaking",
+          "rule": "WHL-EXT-MODULE-MISSING",
+          "symbol": "numpy.random.bit_generator",
+          "message": "extension module `numpy.random.bit_generator` (numpy/random/bit_generator.cpython-38-x86_64-linux-gnu.so) is not in the NEW wheel; `import numpy.random.bit_generator` fails"
+        }
+      ]
+    },
+    {
+      "id": "pypi-lxml-5.2.0-html-clean-ext",
+      "ecosystem": "pypi",
+      "package": "lxml",
+      "old": "5.1.1",
+      "new": "5.2.0",
+      "exit_code": 3,
+      "complete": false,
+      "counts": {
+        "breaking": 0,
+        "semantic": 0,
+        "review": 10,
+        "additive": 0
+      },
+      "bytes": 10058227,
+      "seconds": 0.1536016333848238,
+      "median_seconds": null,
+      "kind": "c-extension-removed",
+      "symbol": "lxml.html.clean",
+      "outcome": "flagged",
+      "evidence": [
+        {
+          "severity": "review",
+          "rule": "PY-MODULE-RAISES-ON-IMPORT",
+          "symbol": "lxml.html.clean",
+          "message": "importing `lxml.html.clean` may now raise (a module-level `raise` is reachable, for example when an optional dependency is missing)"
+        },
+        {
+          "severity": "review",
+          "rule": "PY-REMOVED-EXPORT",
+          "symbol": "lxml.html.clean.XHTML_NAMESPACE",
+          "message": "`XHTML_NAMESPACE` is no longer bound in `lxml.html.clean`, but NEW's names cannot be fully determined"
+        },
+        {
+          "severity": "review",
+          "rule": "PY-REMOVED-EXPORT",
+          "symbol": "lxml.html.clean.copy",
+          "message": "`copy` is no longer bound in `lxml.html.clean`, but NEW's names cannot be fully determined"
+        }
+      ]
+    },
+    {
+      "id": "pypi-scipy-1.8.0-signal-sigtools-ext",
+      "ecosystem": "pypi",
+      "package": "scipy",
+      "old": "1.7.3",
+      "new": "1.8.0",
+      "exit_code": 1,
+      "complete": false,
+      "counts": {
+        "breaking": 167,
+        "semantic": 1,
+        "review": 384,
+        "additive": 260
+      },
+      "bytes": 82200762,
+      "seconds": 3.8287095543928444,
+      "median_seconds": null,
+      "kind": "c-extension-removed",
+      "symbol": "scipy.signal.sigtools",
+      "outcome": "caught",
+      "evidence": [
+        {
+          "severity": "breaking",
+          "rule": "WHL-EXT-MODULE-MISSING",
+          "symbol": "scipy.signal.sigtools",
+          "message": "extension module `scipy.signal.sigtools` (scipy/signal/sigtools.cpython-310-x86_64-linux-gnu.so) is not in the NEW wheel; `import scipy.signal.sigtools` fails"
+        }
+      ]
+    },
+    {
+      "id": "pypi-astropy-5.3-fits-compression-ext",
+      "ecosystem": "pypi",
+      "package": "astropy",
+      "old": "5.2.2",
+      "new": "5.3",
+      "exit_code": 1,
+      "complete": false,
+      "counts": {
+        "breaking": 89,
+        "semantic": 1,
+        "review": 45,
+        "additive": 341
+      },
+      "bytes": 21735162,
+      "seconds": 7.459638773929328,
+      "median_seconds": null,
+      "kind": "c-extension-removed",
+      "symbol": "astropy.io.fits.compression",
+      "outcome": "caught",
+      "evidence": [
+        {
+          "severity": "breaking",
+          "rule": "WHL-EXT-MODULE-MISSING",
+          "symbol": "astropy.io.fits.compression",
+          "message": "extension module `astropy.io.fits.compression` (astropy/io/fits/compression.cpython-311-x86_64-linux-gnu.so) is not in the NEW wheel; `import astropy.io.fits.compression` fails"
+        }
+      ]
+    },
+    {
+      "id": "npm-axios-1.2.0-axiosheaders-ctor-param",
+      "ecosystem": "npm",
+      "package": "axios",
+      "old": "1.1.3",
+      "new": "1.2.0",
+      "exit_code": 1,
+      "complete": true,
+      "counts": {
+        "breaking": 3,
+        "semantic": 0,
+        "review": 7,
+        "additive": 6
+      },
+      "bytes": 743372,
+      "seconds": 0.022526742424815893,
+      "median_seconds": null,
+      "kind": "removed-parameter",
+      "symbol": "axios#AxiosHeaders.constructor",
+      "outcome": "missed",
+      "evidence": []
+    },
+    {
+      "id": "npm-axios-1.2.3-requestconfig-headers-required",
+      "ecosystem": "npm",
+      "package": "axios",
+      "old": "1.2.2",
+      "new": "1.2.3",
+      "exit_code": 1,
+      "complete": true,
+      "counts": {
+        "breaking": 1,
+        "semantic": 0,
+        "review": 37,
+        "additive": 1
+      },
+      "bytes": 844165,
+      "seconds": 0.03675354877486825,
+      "median_seconds": null,
+      "kind": "interface-required-property-added",
+      "symbol": "axios#AxiosRequestConfig.headers",
+      "outcome": "flagged",
+      "evidence": [
+        {
+          "severity": "breaking",
+          "rule": "TS-PROP-OPTIONAL-CHANGED",
+          "symbol": "axios#AxiosRequestConfig.headers",
+          "message": "`headers` became required: object literals that omitted it no longer type-check"
+        },
+        {
+          "severity": "review",
+          "rule": "TS-PROP-TYPE-CHANGED",
+          "symbol": "axios#AxiosRequestConfig.headers",
+          "message": "reading `headers` now gives `AxiosRequestHeaders`; OLD gave `RawAxiosRequestHeaders | AxiosHeaders` (assignability could not be decided)"
+        }
+      ]
+    },
+    {
+      "id": "npm-types-luxon-3.3.0-toiso-nullable",
+      "ecosystem": "npm",
+      "package": "@types/luxon",
+      "old": "3.2.2",
+      "new": "3.3.0",
+      "exit_code": 0,
+      "complete": true,
+      "counts": {
+        "breaking": 0,
+        "semantic": 0,
+        "review": 101,
+        "additive": 2
+      },
+      "bytes": 46232,
+      "seconds": 0.014726805966347456,
+      "median_seconds": null,
+      "kind": "return-type-widened",
+      "symbol": "@types/luxon#DateTime.toISO",
+      "outcome": "flagged",
+      "evidence": [
+        {
+          "severity": "review",
+          "rule": "TS-RETURN-TYPE-WIDENED",
+          "symbol": "@types/luxon#DateTime.toISO",
+          "message": "returns `string | IfInvalid[null]`; OLD returned `string` (assignability could not be decided)"
+        }
+      ]
+    },
+    {
+      "id": "npm-discord.js-13.2.0-awaited",
+      "ecosystem": "npm",
+      "package": "discord.js",
+      "old": "13.1.0",
+      "new": "13.2.0",
+      "exit_code": 1,
+      "complete": true,
+      "counts": {
+        "breaking": 49,
+        "semantic": 0,
+        "review": 87,
+        "additive": 27
+      },
+      "bytes": 494458,
+      "seconds": 0.14710764307528734,
+      "median_seconds": null,
+      "kind": "removed-export",
+      "symbol": "discord.js#Awaited",
+      "outcome": "missed",
+      "evidence": []
+    },
+    {
+      "id": "npm-discord.js-13.4.0-textbasedchannels",
+      "ecosystem": "npm",
+      "package": "discord.js",
+      "old": "13.3.1",
+      "new": "13.4.0",
+      "exit_code": 1,
+      "complete": true,
+      "counts": {
+        "breaking": 46,
+        "semantic": 0,
+        "review": 107,
+        "additive": 56
+      },
+      "bytes": 534334,
+      "seconds": 0.18938833521679044,
+      "median_seconds": null,
+      "kind": "removed-export",
+      "symbol": "discord.js#TextBasedChannels",
+      "outcome": "caught",
+      "evidence": [
+        {
+          "severity": "breaking",
+          "rule": "TS-REMOVED-EXPORT",
+          "symbol": "discord.js#TextBasedChannels",
+          "message": "type alias `TextBasedChannels` is no longer exported from `.`"
+        }
+      ]
+    },
+    {
+      "id": "npm-discord.js-13.7.0-formatters-membernicknamemention",
+      "ecosystem": "npm",
+      "package": "discord.js",
+      "old": "13.6.0",
+      "new": "13.7.0",
+      "exit_code": 1,
+      "complete": true,
+      "counts": {
+        "breaking": 24,
+        "semantic": 0,
+        "review": 45,
+        "additive": 23
+      },
+      "bytes": 568794,
+      "seconds": 0.2253649989143014,
+      "median_seconds": null,
+      "kind": "removed-static-member",
+      "symbol": "discord.js#Formatters.memberNicknameMention",
+      "outcome": "missed",
+      "evidence": []
+    },
+    {
+      "id": "pypi-urllib3-2.2.2-httpresponse-positional-insert",
+      "ecosystem": "pypi",
+      "package": "urllib3",
+      "old": "2.2.1",
+      "new": "2.2.2",
+      "exit_code": 1,
+      "complete": true,
+      "counts": {
+        "breaking": 2,
+        "semantic": 1,
+        "review": 8,
+        "additive": 2
+      },
+      "bytes": 242511,
+      "seconds": 0.12031943211331964,
+      "median_seconds": null,
+      "kind": "positional-parameter-inserted",
+      "symbol": "urllib3.response.HTTPResponse.__init__",
+      "outcome": "missed",
+      "evidence": []
+    },
+    {
+      "id": "pypi-urllib3-2.2.2-basehttpresponse-required-kw",
+      "ecosystem": "pypi",
+      "package": "urllib3",
+      "old": "2.2.1",
+      "new": "2.2.2",
+      "exit_code": 1,
+      "complete": true,
+      "counts": {
+        "breaking": 2,
+        "semantic": 1,
+        "review": 8,
+        "additive": 2
+      },
+      "bytes": 242511,
+      "seconds": 0.16901157423853874,
+      "median_seconds": null,
+      "kind": "new-required-parameter",
+      "symbol": "urllib3.response.BaseHTTPResponse.__init__",
+      "outcome": "missed",
+      "evidence": []
+    },
+    {
+      "id": "npm-axios-1.2.4-interceptor-config-type",
+      "ecosystem": "npm",
+      "package": "axios",
+      "old": "1.2.3",
+      "new": "1.2.4",
+      "exit_code": 1,
+      "complete": true,
+      "counts": {
+        "breaking": 1,
+        "semantic": 0,
+        "review": 26,
+        "additive": 1
+      },
+      "bytes": 844651,
+      "seconds": 0.07097276719287038,
+      "median_seconds": null,
+      "kind": "generic-argument-changed",
+      "symbol": "axios#Axios.interceptors.request",
+      "outcome": "missed",
+      "evidence": []
+    },
+    {
+      "id": "npm-types-node-18.16.0-asynclocalstorage-ctor-options",
+      "ecosystem": "npm",
+      "package": "@types/node",
+      "old": "18.15.13",
+      "new": "18.16.0",
+      "exit_code": 1,
+      "complete": false,
+      "counts": {
+        "breaking": 4,
+        "semantic": 0,
+        "review": 16,
+        "additive": 1
+      },
+      "bytes": 1345679,
+      "seconds": 0.3267528428696096,
+      "median_seconds": null,
+      "kind": "removed-parameter",
+      "symbol": "@types/node/async_hooks#AsyncLocalStorage.constructor",
+      "outcome": "indeterminate",
+      "evidence": []
+    },
+    {
+      "id": "npm-types-node-18.15.6-caarecord-critial",
+      "ecosystem": "npm",
+      "package": "@types/node",
+      "old": "18.15.5",
+      "new": "18.15.6",
+      "exit_code": 1,
+      "complete": false,
+      "counts": {
+        "breaking": 4,
+        "semantic": 0,
+        "review": 16,
+        "additive": 0
+      },
+      "bytes": 1336599,
+      "seconds": 0.26121549401432276,
+      "median_seconds": null,
+      "kind": "property-renamed",
+      "symbol": "@types/node/dns#CaaRecord.critial",
+      "outcome": "indeterminate",
+      "evidence": []
+    },
+    {
+      "id": "npm-fastify-4.24.0-fastifycontext",
+      "ecosystem": "npm",
+      "package": "fastify",
+      "old": "4.23.2",
+      "new": "4.24.0",
+      "exit_code": 0,
+      "complete": true,
+      "counts": {
+        "breaking": 0,
+        "semantic": 0,
+        "review": 0,
+        "additive": 0
+      },
+      "bytes": 836954,
+      "seconds": 0.057254326064139605,
+      "median_seconds": null,
+      "kind": "removed-export",
+      "symbol": "fastify#FastifyContext",
+      "outcome": "missed",
+      "evidence": []
+    },
+    {
+      "id": "npm-sentry-types-7.13.0-transaction-getbaggage",
+      "ecosystem": "npm",
+      "package": "@sentry/types",
+      "old": "7.12.1",
+      "new": "7.13.0",
+      "exit_code": 1,
+      "complete": true,
+      "counts": {
+        "breaking": 9,
+        "semantic": 0,
+        "review": 2,
+        "additive": 1
+      },
+      "bytes": 56095,
+      "seconds": 0.0207547377794981,
+      "median_seconds": null,
+      "kind": "removed-interface-member",
+      "symbol": "@sentry/types#Transaction.getBaggage",
+      "outcome": "flagged",
+      "evidence": [
+        {
+          "severity": "review",
+          "rule": "TS-MEMBER-REMOVED",
+          "symbol": "@sentry/types#Transaction.getBaggage",
+          "message": "method `getBaggage` was removed from `Transaction` (NEW has an index signature or inherits members, so it may still resolve)"
+        }
+      ]
+    },
+    {
+      "id": "npm-sentry-types-7.14.0-transactionsamplingmethod",
+      "ecosystem": "npm",
+      "package": "@sentry/types",
+      "old": "7.13.0",
+      "new": "7.14.0",
+      "exit_code": 1,
+      "complete": true,
+      "counts": {
+        "breaking": 2,
+        "semantic": 0,
+        "review": 1,
+        "additive": 1
+      },
+      "bytes": 56428,
+      "seconds": 0.058809878304600716,
+      "median_seconds": null,
+      "kind": "removed-export",
+      "symbol": "@sentry/types#TransactionSamplingMethod",
+      "outcome": "caught",
+      "evidence": [
+        {
+          "severity": "breaking",
+          "rule": "TS-REMOVED-EXPORT",
+          "symbol": "@sentry/types#TransactionSamplingMethod",
+          "message": "type alias `TransactionSamplingMethod` is no longer exported from `.`"
+        }
+      ]
+    },
+    {
+      "id": "npm-types-express-serve-static-core-4.17.22-routeparameternames",
+      "ecosystem": "npm",
+      "package": "@types/express-serve-static-core",
+      "old": "4.17.21",
+      "new": "4.17.22",
+      "exit_code": 1,
+      "complete": true,
+      "counts": {
+        "breaking": 5,
+        "semantic": 0,
+        "review": 1,
+        "additive": 0
+      },
+      "bytes": 41386,
+      "seconds": 0.02014516107738018,
+      "median_seconds": null,
+      "kind": "removed-export",
+      "symbol": "@types/express-serve-static-core#RouteParameterNames",
+      "outcome": "caught",
+      "evidence": [
+        {
+          "severity": "breaking",
+          "rule": "TS-REMOVED-EXPORT",
+          "symbol": "@types/express-serve-static-core#RouteParameterNames",
+          "message": "type alias `RouteParameterNames` is no longer exported from `.`"
+        }
+      ]
+    },
+    {
+      "id": "npm-types-express-serve-static-core-4.17.21-response-req-required",
+      "ecosystem": "npm",
+      "package": "@types/express-serve-static-core",
+      "old": "4.17.20",
+      "new": "4.17.21",
+      "exit_code": 1,
+      "complete": true,
+      "counts": {
+        "breaking": 5,
+        "semantic": 0,
+        "review": 0,
+        "additive": 0
+      },
+      "bytes": 41209,
+      "seconds": 0.06416980316862464,
+      "median_seconds": null,
+      "kind": "interface-required-property-added",
+      "symbol": "@types/express-serve-static-core#Response.req",
+      "outcome": "flagged",
+      "evidence": [
+        {
+          "severity": "breaking",
+          "rule": "TS-PROP-OPTIONAL-CHANGED",
+          "symbol": "@types/express-serve-static-core#Response.req",
+          "message": "`req` became required: object literals that omitted it no longer type-check"
+        }
+      ]
+    },
+    {
+      "id": "npm-types-react-18.2.66-onpointerentercapture",
+      "ecosystem": "npm",
+      "package": "@types/react",
+      "old": "18.2.65",
+      "new": "18.2.66",
+      "exit_code": 0,
+      "complete": true,
+      "counts": {
+        "breaking": 0,
+        "semantic": 0,
+        "review": 0,
+        "additive": 0
+      },
+      "bytes": 155942,
+      "seconds": 0.06456857966259122,
+      "median_seconds": null,
+      "kind": "removed-property",
+      "symbol": "@types/react#DOMAttributes.onPointerEnterCapture",
+      "outcome": "missed",
+      "evidence": []
+    },
+    {
+      "id": "npm-types-react-18.2.19-link-fetchpriority",
+      "ecosystem": "npm",
+      "package": "@types/react",
+      "old": "18.2.18",
+      "new": "18.2.19",
+      "exit_code": 0,
+      "complete": true,
+      "counts": {
+        "breaking": 0,
+        "semantic": 0,
+        "review": 0,
+        "additive": 0
+      },
+      "bytes": 132739,
+      "seconds": 0.1053676693700254,
+      "median_seconds": null,
+      "kind": "property-renamed",
+      "symbol": "@types/react#LinkHTMLAttributes.fetchpriority",
+      "outcome": "missed",
+      "evidence": []
+    },
+    {
+      "id": "npm-webpack-5.92.0-util-runtime-deepmergeruntime",
+      "ecosystem": "npm",
+      "package": "webpack",
+      "old": "5.91.0",
+      "new": "5.92.0",
+      "exit_code": 1,
+      "complete": true,
+      "counts": {
+        "breaking": 3,
+        "semantic": 0,
+        "review": 2,
+        "additive": 6
+      },
+      "bytes": 1936440,
+      "seconds": 0.2775268666446209,
+      "median_seconds": null,
+      "kind": "removed-export",
+      "symbol": "webpack#util.runtime.deepMergeRuntime",
+      "outcome": "caught",
+      "evidence": [
+        {
+          "severity": "breaking",
+          "rule": "TS-REMOVED-EXPORT",
+          "symbol": "webpack#util.runtime.deepMergeRuntime",
+          "message": "variable `util.runtime.deepMergeRuntime` is no longer exported from `.`"
+        }
+      ]
+    },
+    {
+      "id": "npm-webpack-5.95.0-externalmodule-getmoduleimporttype",
+      "ecosystem": "npm",
+      "package": "webpack",
+      "old": "5.94.0",
+      "new": "5.95.0",
+      "exit_code": 1,
+      "complete": true,
+      "counts": {
+        "breaking": 1,
+        "semantic": 0,
+        "review": 0,
+        "additive": 0
+      },
+      "bytes": 1989065,
+      "seconds": 0.3500721100717783,
+      "median_seconds": null,
+      "kind": "removed-method",
+      "symbol": "webpack#ExternalModule.getModuleImportType",
+      "outcome": "missed",
+      "evidence": []
+    },
+    {
+      "id": "npm-webpack-5.88.0-contextreplacementplugin-param-narrowed",
+      "ecosystem": "npm",
+      "package": "webpack",
+      "old": "5.87.0",
+      "new": "5.88.0",
+      "exit_code": 1,
+      "complete": true,
+      "counts": {
+        "breaking": 1,
+        "semantic": 0,
+        "review": 1,
+        "additive": 0
+      },
+      "bytes": 1860708,
+      "seconds": 0.1839367956854403,
+      "median_seconds": null,
+      "kind": "parameter-type-narrowed",
+      "symbol": "webpack#ContextReplacementPlugin.constructor",
+      "outcome": "missed",
+      "evidence": []
+    },
+    {
+      "id": "npm-typescript-4.7.2-languageservicehost-required",
+      "ecosystem": "npm",
+      "package": "typescript",
+      "old": "4.6.4",
+      "new": "4.7.2",
+      "exit_code": 1,
+      "complete": true,
+      "counts": {
+        "breaking": 11,
+        "semantic": 235,
+        "review": 24,
+        "additive": 20
+      },
+      "bytes": 23052132,
+      "seconds": 1.79773384379223,
+      "median_seconds": null,
+      "kind": "interface-required-property-added",
+      "symbol": "typescript#LanguageServiceHost.readFile",
+      "outcome": "missed",
+      "evidence": []
+    },
+    {
+      "id": "npm-typescript-4.7.2-modulekind-node12",
+      "ecosystem": "npm",
+      "package": "typescript",
+      "old": "4.6.4",
+      "new": "4.7.2",
+      "exit_code": 1,
+      "complete": true,
+      "counts": {
+        "breaking": 11,
+        "semantic": 235,
+        "review": 24,
+        "additive": 20
+      },
+      "bytes": 23052132,
+      "seconds": 0.9175388561561704,
+      "median_seconds": null,
+      "kind": "removed-enum-member",
+      "symbol": "typescript#ModuleKind.Node12",
+      "outcome": "caught",
+      "evidence": [
+        {
+          "severity": "breaking",
+          "rule": "TS-ENUM-MEMBER-REMOVED",
+          "symbol": "typescript#ModuleKind.Node12",
+          "message": "enum member `Node12` was removed from `ModuleKind`"
+        }
+      ]
+    },
+    {
+      "id": "npm-typescript-4.9.3-substitutiontype-substitute",
+      "ecosystem": "npm",
+      "package": "typescript",
+      "old": "4.8.4",
+      "new": "4.9.3",
+      "exit_code": 1,
+      "complete": true,
+      "counts": {
+        "breaking": 2,
+        "semantic": 248,
+        "review": 17,
+        "additive": 12
+      },
+      "bytes": 23562458,
+      "seconds": 0.9778096550144255,
+      "median_seconds": null,
+      "kind": "removed-property",
+      "symbol": "typescript#SubstitutionType.substitute",
+      "outcome": "flagged",
+      "evidence": [
+        {
+          "severity": "review",
+          "rule": "TS-MEMBER-REMOVED",
+          "symbol": "typescript#SubstitutionType.substitute",
+          "message": "attribute `substitute` was removed from `SubstitutionType` (NEW has an index signature or inherits members, so it may still resolve)"
+        }
+      ]
+    },
+    {
+      "id": "npm-types-pg-8.11.12-poolconfig-min",
+      "ecosystem": "npm",
+      "package": "@types/pg",
+      "old": "8.11.11",
+      "new": "8.11.12",
+      "exit_code": 0,
+      "complete": true,
+      "counts": {
+        "breaking": 0,
+        "semantic": 0,
+        "review": 1,
+        "additive": 0
+      },
+      "bytes": 9651,
+      "seconds": 0.026515953708440065,
+      "median_seconds": null,
+      "kind": "removed-property",
+      "symbol": "@types/pg#PoolConfig.min",
+      "outcome": "flagged",
+      "evidence": [
+        {
+          "severity": "review",
+          "rule": "TS-MEMBER-REMOVED",
+          "symbol": "@types/pg#PoolConfig.min",
+          "message": "attribute `min` was removed from `PoolConfig` (NEW has an index signature or inherits members, so it may still resolve)"
+        }
+      ]
+    },
+    {
+      "id": "npm-types-node-fetch-2.5.3-headers-getall",
+      "ecosystem": "npm",
+      "package": "@types/node-fetch",
+      "old": "2.5.2",
+      "new": "2.5.3",
+      "exit_code": 1,
+      "complete": true,
+      "counts": {
+        "breaking": 1,
+        "semantic": 0,
+        "review": 0,
+        "additive": 0
+      },
+      "bytes": 7550,
+      "seconds": 0.0077306050807237625,
+      "median_seconds": null,
+      "kind": "removed-method",
+      "symbol": "@types/node-fetch#Headers.getAll",
+      "outcome": "caught",
+      "evidence": [
+        {
+          "severity": "breaking",
+          "rule": "TS-MEMBER-REMOVED",
+          "symbol": "@types/node-fetch#Headers.getAll",
+          "message": "method `getAll` was removed from `Headers`"
+        }
+      ]
+    }
+  ],
+  "recall": {
+    "cases": 54,
+    "caught": 22,
+    "flagged": 11,
+    "indeterminate": 4,
+    "missed": 17,
+    "rate": 0.4074074074074074,
+    "wilson95": [
+      0.28678212001394765,
+      0.5403315075914297
+    ],
+    "package_cluster_bootstrap95": [
+      0.2857142857142857,
+      0.5344827586206896
+    ],
+    "packages": 26,
+    "packages_all_caught": 6
+  }
+}

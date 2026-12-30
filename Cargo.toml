@@ -1,0 +1,42 @@
+[package]
+name = "semver-poly-guard"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98"
+license = "MIT"
+description = "Static SemVer checker for Python packages, wheels and TypeScript declarations"
+repository = "https://github.com/pb-commits-it/semver-poly-guard"
+readme = "README.md"
+keywords = ["semver", "python", "typescript", "api", "compatibility"]
+categories = ["development-tools", "command-line-utilities"]
+
+[[bin]]
+name = "semver-poly-guard"
+path = "src/main.rs"
+
+[dependencies]
+clap = { version = "4.5", features = ["derive"] }
+flate2 = { version = "1.1", default-features = false, features = ["rust_backend"] }
+goblin = "0.10"
+oxc_allocator = "=0.164.0"
+oxc_ast = "=0.164.0"
+oxc_parser = "=0.164.0"
+oxc_span = "=0.164.0"
+ruff_python_ast = "=0.0.25"
+ruff_python_parser = "=0.0.25"
+ruff_text_size = "=0.0.25"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = { version = "1.0", features = ["preserve_order"] }
+tar = { version = "0.4", default-features = false }
+toml = { version = "0.9", default-features = false, features = ["parse", "serde"] }
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+serde_json = { version = "1.0", features = ["preserve_order"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 4

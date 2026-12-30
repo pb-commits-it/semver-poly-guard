@@ -1,0 +1,308 @@
+//! Command-line interface.
+
+use std::io::{IsTerminal, Write};
+
+use clap::{Parser, Subcommand, ValueEnum};
+
+use crate::engine::{self, CheckOptions, FailOn};
+use crate::report;
+
+/// Output format.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub enum Format {
+    /// Human-readable text.
+    Text,
+    /// JSON report.
+    Json,
+    /// SARIF 2.1.0 (code-scanning upload).
+    Sarif,
+    /// Markdown (pull-request comment).
+    Markdown,
+}
+
+/// Static SemVer checker for Python packages, wheels and TypeScript declarations.
+#[derive(Parser, Debug)]
+#[command(name = "semver-poly-guard", version, about, long_about = None)]
+pub struct Cli {
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand, Debug)]
+enum Command {
+    /// Compare two versions of a package and report breaking changes.
+    Check {
+        /// The released (baseline) version: a directory, .whl, .tar.gz/.tgz, a directory of release artifacts, or
+        /// git:<rev>[:<subdir>].
+        old: String,
+        /// The candidate version, in the same forms.
+        new: String,
+        /// Output format.
+        #[arg(long, value_enum, default_value_t = Format::Text)]
+        format: Format,
+        /// Lowest severity that makes the command fail [default: semantic, or the config file's `fail_on`].
+        #[arg(long, value_enum)]
+        fail_on: Option<FailOn>,
+        /// Exit 0 instead of 3 when the analysis is incomplete and nothing else fails.
+        #[arg(long)]
+        allow_incomplete: bool,
+        /// Only analyse these top-level Python packages (repeatable).
+        #[arg(long = "package", value_name = "NAME")]
+        packages: Vec<String>,
+        /// List additive findings in text output.
+        #[arg(long)]
+        show_additive: bool,
+        /// Extract in this process instead of a bounded worker (debugging only; no resource limits).
+        #[arg(long)]
+        no_isolate: bool,
+        /// Version of OLD (overrides metadata).
+        #[arg(long, value_name = "VERSION")]
+        old_version: Option<String>,
+        /// Version of NEW (overrides metadata).
+        #[arg(long, value_name = "VERSION")]
+        new_version: Option<String>,
+        /// How to treat versions below 1.0 [default: minor-is-major, or the config file's `pre1`].
+        #[arg(long, value_enum)]
+        pre1: Option<crate::version::Pre1>,
+        /// Configuration file with defaults and reviewed exceptions.
+        #[arg(long, value_name = "FILE")]
+        config: Option<String>,
+        /// Repository for `git:<rev>[:<subdir>]` inputs.
+        #[arg(long, value_name = "DIR")]
+        repo: Option<String>,
+        /// Prefix for SARIF artifact paths (the package's directory inside the repository).
+        #[arg(long, value_name = "PATH", default_value = "")]
+        sarif_root: String,
+        /// Wall-clock budget for the comparison, in seconds.
+        #[arg(long, value_name = "SECS", default_value_t = 120)]
+        worker_timeout: u64,
+    },
+    /// Internal: extraction worker.
+    #[command(name = "__extract", hide = true)]
+    Extract {
+        /// Input to extract.
+        #[arg(last = true)]
+        rest: Vec<String>,
+    },
+    /// Explain a rule.
+    Explain {
+        /// Rule id, e.g. PY-PARAM-REMOVED.
+        rule: String,
+    },
+    /// Print the public API extracted from one input, as JSON.
+    Surface {
+        /// A directory.
+        input: String,
+        /// Only analyse these top-level Python packages (repeatable).
+        #[arg(long = "package", value_name = "NAME")]
+        packages: Vec<String>,
+    },
+    /// List the rules.
+    Rules {
+        /// Output format (`text` or `markdown`).
+        #[arg(long, value_enum, default_value_t = Format::Text)]
+        format: Format,
+    },
+}
+
+fn load_config(path: &str) -> Result<crate::config::Config, String> {
+    use std::io::Read;
+    let f = std::fs::File::open(path).map_err(|e| format!("{path}: {e}"))?;
+    let mut text = String::new();
+    // Read one byte past the limit so an oversized file is rejected, not truncated.
+    f.take((1 << 20) + 1)
+        .read_to_string(&mut text)
+        .map_err(|e| format!("{path}: {e}"))?;
+    crate::config::parse(&text).map_err(|e| format!("{path}: {e}"))
+}
+
+fn render(r: &engine::Report, format: Format, sarif_root: &str, show_additive: bool) -> String {
+    match format {
+        Format::Json => report::json(r),
+        Format::Sarif => report::sarif::render(r, sarif_root),
+        Format::Markdown => report::markdown::render(r),
+        Format::Text => {
+            let color = std::io::stdout().is_terminal() && std::env::var_os("NO_COLOR").is_none();
+            report::text::render(r, report::text::TextOptions { color, show_additive })
+        }
+    }
+}
+
+/// Run the CLI; returns the process exit code.
+pub fn run() -> i32 {
+    let cli = match Cli::try_parse() {
+        Ok(c) => c,
+        Err(e) => {
+            if e.use_stderr() {
+                // Usage errors quote the arguments, which may come from untrusted sources.
+                eprint!("{}", report::text::clean(&e.render().to_string()));
+                return 2;
+            }
+            let _ = e.print();
+            return 0;
+        }
+    };
+    match cli.command {
+        Command::Check {
+            old,
+            new,
+            format,
+            fail_on,
+            allow_incomplete,
+            packages,
+            show_additive,
+            no_isolate,
+            worker_timeout,
+            old_version,
+            new_version,
+            pre1,
+            config,
+            repo,
+            sarif_root,
+        } => {
+            let cfg = match config.as_deref().map(load_config).transpose() {
+                Ok(c) => c.unwrap_or_default(),
+                Err(e) => {
+                    eprintln!("semver-poly-guard: error: {}", report::text::clean(&e.to_string()));
+                    return 2;
+                }
+            };
+            let fail_on = fail_on.unwrap_or(match cfg.fail_on.as_deref() {
+                Some("breaking") => FailOn::Breaking,
+                Some("review") => FailOn::Review,
+                Some("never") => FailOn::Never,
+                _ => FailOn::Semantic,
+            });
+            let pre1 = pre1.unwrap_or(match cfg.pre1.as_deref() {
+                Some("anything-goes") => crate::version::Pre1::AnythingGoes,
+                _ => crate::version::Pre1::MinorIsMajor,
+            });
+            let opts = CheckOptions {
+                fail_on,
+                allow_incomplete,
+                packages: if packages.is_empty() { None } else { Some(packages) },
+                isolate: !no_isolate,
+                budget: crate::isolate::Budget {
+                    wall: std::time::Duration::from_secs(worker_timeout.max(1)),
+                    ..crate::isolate::Budget::default()
+                },
+                old_version,
+                new_version,
+                pre1,
+                repo,
+                ignores: cfg.ignore,
+            };
+            if opts.isolate {
+                // Run the whole comparison in a bounded worker (this binary with `--no-isolate`) and relay its
+                // output. A worker that crashes, overruns or floods produces an incomplete report here.
+                let mut args: Vec<String> = std::env::args().skip(1).collect();
+                args.push("--no-isolate".into());
+                match crate::isolate::run_raw(&args, opts.budget) {
+                    Ok((code, stdout, stderr)) => {
+                        use std::io::Write as _;
+                        let _ = std::io::stdout().lock().write_all(&stdout);
+                        let _ = std::io::stderr()
+                            .lock()
+                            .write_all(report::text::clean(&stderr).as_bytes());
+                        return code;
+                    }
+                    Err(f) => {
+                        let r = engine::failed_report(&old, &new, &opts, &f.0);
+                        let text = render(&r, format, &sarif_root, show_additive);
+                        let mut out = std::io::stdout().lock();
+                        let _ = writeln!(out, "{}", text.trim_end());
+                        return r.exit_code;
+                    }
+                }
+            }
+            #[cfg(debug_assertions)]
+            engine::test_fault_hook();
+            match engine::check(&old, &new, &opts) {
+                Ok(r) => {
+                    let text = match format {
+                        Format::Json => report::json(&r),
+                        Format::Sarif => report::sarif::render(&r, &sarif_root),
+                        Format::Markdown => report::markdown::render(&r),
+                        Format::Text => {
+                            let color = std::io::stdout().is_terminal() && std::env::var_os("NO_COLOR").is_none();
+                            report::text::render(&r, report::text::TextOptions { color, show_additive })
+                        }
+                    };
+                    let mut out = std::io::stdout().lock();
+                    let _ = writeln!(out, "{}", text.trim_end());
+                    r.exit_code
+                }
+                Err(e) => {
+                    eprintln!("semver-poly-guard: error: {}", report::text::clean(&e.to_string()));
+                    2
+                }
+            }
+        }
+        Command::Extract { rest } => {
+            let Some((input, flags)) = rest.split_first() else {
+                return 2;
+            };
+            let mut packages = Vec::new();
+            let mut repo = None;
+            let mut it = flags.iter();
+            while let Some(f) = it.next() {
+                match (f.as_str(), it.next()) {
+                    ("--package", Some(p)) => packages.push(p.clone()),
+                    ("--repo", Some(r)) => repo = Some(r.clone()),
+                    _ => return 2,
+                }
+            }
+            engine::worker_main(input, if packages.is_empty() { None } else { Some(packages) }, repo)
+        }
+        Command::Surface { input, packages } => {
+            let mut args = Vec::new();
+            for p in packages {
+                args.push("--package".to_string());
+                args.push(p);
+            }
+            match crate::isolate::run(&input, &args, crate::isolate::Budget::default()) {
+                Ok(crate::isolate::WorkerReply::Ok(s)) => {
+                    let mut out = std::io::stdout().lock();
+                    let _ = writeln!(out, "{}", serde_json::to_string_pretty(&s).unwrap_or_default());
+                    0
+                }
+                Ok(crate::isolate::WorkerReply::InputError(e)) => {
+                    eprintln!("semver-poly-guard: error: {}", report::text::clean(&e.to_string()));
+                    2
+                }
+                Err(f) => {
+                    eprintln!("semver-poly-guard: {}", report::text::clean(&f.0));
+                    3
+                }
+            }
+        }
+        Command::Explain { rule } => match crate::finding::rule(&rule.to_uppercase()) {
+            Some(r) => {
+                let mut out = std::io::stdout().lock();
+                let _ = writeln!(out, "{}  {}\n\n{}", r.id, r.title, r.help);
+                0
+            }
+            None => {
+                eprintln!(
+                    "semver-poly-guard: unknown rule {:?}; `semver-poly-guard rules` lists them",
+                    report::text::clean(&rule)
+                );
+                2
+            }
+        },
+        Command::Rules { format } => {
+            let mut out = std::io::stdout().lock();
+            if format == Format::Markdown {
+                let _ = writeln!(out, "| Rule | Title | What it means |\n|---|---|---|");
+                for r in crate::finding::RULES {
+                    let _ = writeln!(out, "| `{}` | {} | {} |", r.id, r.title, r.help.replace('|', "\\|"));
+                }
+            } else {
+                for r in crate::finding::RULES {
+                    let _ = writeln!(out, "{:<34} {}", r.id, r.title);
+                }
+            }
+            0
+        }
+    }
+}

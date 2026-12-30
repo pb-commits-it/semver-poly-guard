@@ -1,0 +1,924 @@
+{
+  "tool": "semver-poly-guard 0.1.0",
+  "host": {
+    "cpu": "AMD Ryzen 7 9700X (16 logical CPUs)",
+    "logical_cpus": 16,
+    "os": "Linux 7.0.0-42-generic",
+    "load_1min_before": 15.43,
+    "load_1min_after": 15.58,
+    "nvme_temp_c_before": 79,
+    "nvme_temp_c_after": 79
+  },
+  "rows": [
+    {
+      "id": "control-pypi-anyio-4.15.0-4.15.1",
+      "ecosystem": "pypi",
+      "package": "anyio",
+      "old": "4.15.0",
+      "new": "4.15.1",
+      "exit_code": 0,
+      "complete": true,
+      "counts": {
+        "breaking": 0,
+        "semantic": 0,
+        "review": 2,
+        "additive": 0
+      },
+      "bytes": 263987,
+      "seconds": 0.06181495636701584,
+      "median_seconds": 0.04995299782603979,
+      "findings": [
+        {
+          "severity": "review",
+          "rule": "PY-OVERLOAD-NOT-ACCEPTED",
+          "symbol": "anyio.functools.cache",
+          "message": "a call accepted by OLD overload 1 is accepted by no NEW overload (assignability could not be decided)"
+        },
+        {
+          "severity": "review",
+          "rule": "PY-OVERLOAD-NOT-ACCEPTED",
+          "symbol": "anyio.functools.lru_cache",
+          "message": "a call accepted by OLD overload 2 is accepted by no NEW overload (assignability could not be decided)"
+        }
+      ]
+    },
+    {
+      "id": "control-pypi-jsonschema-4.25.0-4.25.1",
+      "ecosystem": "pypi",
+      "package": "jsonschema",
+      "old": "4.25.0",
+      "new": "4.25.1",
+      "exit_code": 0,
+      "complete": true,
+      "counts": {
+        "breaking": 0,
+        "semantic": 0,
+        "review": 0,
+        "additive": 0
+      },
+      "bytes": 179224,
+      "seconds": 0.015644752886146307,
+      "median_seconds": 0.021204651799052954,
+      "findings": []
+    },
+    {
+      "id": "control-pypi-pydantic-2.14.3-2.14.4",
+      "ecosystem": "pypi",
+      "package": "pydantic",
+      "old": "2.14.3",
+      "new": "2.14.4",
+      "exit_code": 0,
+      "complete": true,
+      "counts": {
+        "breaking": 0,
+        "semantic": 0,
+        "review": 2,
+        "additive": 0
+      },
+      "bytes": 988936,
+      "seconds": 0.4248118959367275,
+      "median_seconds": 0.41610820312052965,
+      "findings": [
+        {
+          "severity": "review",
+          "rule": "PY-OVERLOAD-NOT-ACCEPTED",
+          "symbol": "pydantic.Field",
+          "message": "a call accepted by OLD overload 1 is accepted by no NEW overload (assignability could not be decided)"
+        },
+        {
+          "severity": "review",
+          "rule": "PY-OVERLOAD-NOT-ACCEPTED",
+          "symbol": "pydantic.computed_field",
+          "message": "a call accepted by OLD overload 2 is accepted by no NEW overload (assignability could not be decided)"
+        }
+      ]
+    },
+    {
+      "id": "control-pypi-pygments-2.19.1-2.19.2",
+      "ecosystem": "pypi",
+      "package": "pygments",
+      "old": "2.19.1",
+      "new": "2.19.2",
+      "exit_code": 0,
+      "complete": true,
+      "counts": {
+        "breaking": 0,
+        "semantic": 0,
+        "review": 10,
+        "additive": 0
+      },
+      "bytes": 2450510,
+      "seconds": 0.26111570885404944,
+      "median_seconds": 0.346862493082881,
+      "findings": [
+        {
+          "severity": "review",
+          "rule": "PY-REMOVED-EXPORT",
+          "symbol": "pygments.lexers.sql.DATATYPES",
+          "message": "`DATATYPES` was only imported into `pygments.lexers.sql` (from `pygments.lexers._postgres_builtins.DATATYPES`), not defined or listed in `__all__` there; it is gone"
+        },
+        {
+          "severity": "review",
+          "rule": "PY-REMOVED-EXPORT",
+          "symbol": "pygments.lexers.sql.EXPLAIN_KEYWORDS",
+          "message": "`EXPLAIN_KEYWORDS` was only imported into `pygments.lexers.sql` (from `pygments.lexers._postgres_builtins.EXPLAIN_KEYWORDS`), not defined or listed in `__all__` there; it is gone"
+        },
+        {
+          "severity": "review",
+          "rule": "PY-REMOVED-EXPORT",
+          "symbol": "pygments.lexers.sql.KEYWORDS",
+          "message": "`KEYWORDS` was only imported into `pygments.lexers.sql` (from `pygments.lexers._postgres_builtins.KEYWORDS`), not defined or listed in `__all__` there; it is gone"
+        },
+        {
+          "severity": "review",
+          "rule": "PY-REMOVED-EXPORT",
+          "symbol": "pygments.lexers.sql.MYSQL_CONSTANTS",
+          "message": "`MYSQL_CONSTANTS` was only imported into `pygments.lexers.sql` (from `pygments.lexers._mysql_builtins.MYSQL_CONSTANTS`), not defined or listed in `__all__` there; it is gone"
+        },
+        {
+          "severity": "review",
+          "rule": "PY-REMOVED-EXPORT",
+          "symbol": "pygments.lexers.sql.MYSQL_DATATYPES",
+          "message": "`MYSQL_DATATYPES` was only imported into `pygments.lexers.sql` (from `pygments.lexers._mysql_builtins.MYSQL_DATATYPES`), not defined or listed in `__all__` there; it is gone"
+        },
+        {
+          "severity": "review",
+          "rule": "PY-REMOVED-EXPORT",
+          "symbol": "pygments.lexers.sql.MYSQL_FUNCTIONS",
+          "message": "`MYSQL_FUNCTIONS` was only imported into `pygments.lexers.sql` (from `pygments.lexers._mysql_builtins.MYSQL_FUNCTIONS`), not defined or listed in `__all__` there; it is gone"
+        },
+        {
+          "severity": "review",
+          "rule": "PY-REMOVED-EXPORT",
+          "symbol": "pygments.lexers.sql.MYSQL_KEYWORDS",
+          "message": "`MYSQL_KEYWORDS` was only imported into `pygments.lexers.sql` (from `pygments.lexers._mysql_builtins.MYSQL_KEYWORDS`), not defined or listed in `__all__` there; it is gone"
+        },
+        {
+          "severity": "review",
+          "rule": "PY-REMOVED-EXPORT",
+          "symbol": "pygments.lexers.sql.MYSQL_OPTIMIZER_HINTS",
+          "message": "`MYSQL_OPTIMIZER_HINTS` was only imported into `pygments.lexers.sql` (from `pygments.lexers._mysql_builtins.MYSQL_OPTIMIZER_HINTS`), not defined or listed in `__all__` there; it is gone"
+        },
+        {
+          "severity": "review",
+          "rule": "PY-REMOVED-EXPORT",
+          "symbol": "pygments.lexers.sql.PLPGSQL_KEYWORDS",
+          "message": "`PLPGSQL_KEYWORDS` was only imported into `pygments.lexers.sql` (from `pygments.lexers._postgres_builtins.PLPGSQL_KEYWORDS`), not defined or listed in `__all__` there; it is gone"
+        },
+        {
+          "severity": "review",
+          "rule": "PY-REMOVED-EXPORT",
+          "symbol": "pygments.lexers.sql.PSEUDO_TYPES",
+          "message": "`PSEUDO_TYPES` was only imported into `pygments.lexers.sql` (from `pygments.lexers._postgres_builtins.PSEUDO_TYPES`), not defined or listed in `__all__` there; it is gone"
+        }
+      ]
+    },
+    {
+      "id": "control-pypi-requests-2.34.1-2.34.2",
+      "ecosystem": "pypi",
+      "package": "requests",
+      "old": "2.34.1",
+      "new": "2.34.2",
+      "exit_code": 0,
+      "complete": true,
+      "counts": {
+        "breaking": 0,
+        "semantic": 0,
+        "review": 1,
+        "additive": 0
+      },
+      "bytes": 146160,
+      "seconds": 0.023190001025795937,
+      "median_seconds": 0.03904261672869325,
+      "findings": [
+        {
+          "severity": "review",
+          "rule": "PY-ATTR-TYPE-CHANGED",
+          "symbol": "requests.Request.headers",
+          "message": "reading it now gives `collections.abc.Mapping[str, str | bytes]`; OLD gave `collections.abc.MutableMapping[str, str | bytes]` (assignability could not be decided)"
+        }
+      ]
+    },
+    {
+      "id": "control-pypi-rich-14.3.3-14.3.4",
+      "ecosystem": "pypi",
+      "package": "rich",
+      "old": "14.3.3",
+      "new": "14.3.4",
+      "exit_code": 1,
+      "complete": true,
+      "counts": {
+        "breaking": 1,
+        "semantic": 0,
+        "review": 22,
+        "additive": 0
+      },
+      "bytes": 620938,
+      "seconds": 0.11544514400884509,
+      "median_seconds": 0.12084671389311552,
+      "findings": [
+        {
+          "severity": "breaking",
+          "rule": "PY-REMOVED-EXPORT",
+          "symbol": "rich.segment.log",
+          "message": "variable `log` is no longer importable from `rich.segment`"
+        },
+        {
+          "severity": "review",
+          "rule": "PY-REMOVED-EXPORT",
+          "symbol": "rich.console.Pretty",
+          "message": "`Pretty` was only imported into `rich.console` (from `rich.pretty.Pretty`), not defined or listed in `__all__` there; it is gone"
+        },
+        {
+          "severity": "review",
+          "rule": "PY-REMOVED-EXPORT",
+          "symbol": "rich.console.escape",
+          "message": "`escape` (imported from outside the distribution as `html.escape`) is no longer reachable from `rich.console`"
+        },
+        {
+          "severity": "review",
+          "rule": "PY-REMOVED-EXPORT",
+          "symbol": "rich.console.getpass",
+          "message": "`getpass` (imported from outside the distribution as `getpass.getpass`) is no longer reachable from `rich.console`"
+        },
+        {
+          "severity": "review",
+          "rule": "PY-REMOVED-EXPORT",
+          "symbol": "rich.console.inspect",
+          "message": "`inspect` (imported from outside the distribution as `inspect`) is no longer reachable from `rich.console`"
+        },
+        {
+          "severity": "review",
+          "rule": "PY-REMOVED-EXPORT",
+          "symbol": "rich.console.is_expandable",
+          "message": "`is_expandable` was only imported into `rich.console` (from `rich.pretty.is_expandable`), not defined or listed in `__all__` there; it is gone"
+        },
+        {
+          "severity": "review",
+          "rule": "PY-REMOVED-EXPORT",
+          "symbol": "rich.console.isclass",
+          "message": "`isclass` (imported from outside the distribution as `inspect.isclass`) is no longer reachable from `rich.console`"
+        },
+        {
+          "severity": "review",
+          "rule": "PY-REMOVED-EXPORT",
+          "symbol": "rich.console.render_scope",
+          "message": "`render_scope` was only imported into `rich.console` (from `rich.scope.render_scope`), not defined or listed in `__all__` there; it is gone"
+        },
+        {
+          "severity": "review",
+          "rule": "PY-REMOVED-EXPORT",
+          "symbol": "rich.console.zlib",
+          "message": "`zlib` (imported from outside the distribution as `zlib`) is no longer reachable from `rich.console`"
+        },
+        {
+          "severity": "review",
+          "rule": "PY-REMOVED-EXPORT",
+          "symbol": "rich.logging.Console",
+          "message": "`Console` was only imported into `rich.logging` (from `rich.console.Console`), not defined or listed in `__all__` there; it is gone"
+        },
+        {
+          "severity": "review",
+          "rule": "PY-REMOVED-EXPORT",
+          "symbol": "rich.logging.ConsoleRenderable",
+          "message": "`ConsoleRenderable` was only imported into `rich.logging` (from `rich.console.ConsoleRenderable`), not defined or listed in `__all__` there; it is gone"
+        },
+        {
+          "severity": "review",
+          "rule": "PY-REMOVED-EXPORT",
+          "symbol": "rich.logging.FormatTimeCallable",
+          "message": "`FormatTimeCallable` was only imported into `rich.logging` (from `rich._log_render.FormatTimeCallable`), not defined or listed in `__all__` there; it is gone"
+        },
+        {
+          "severity": "review",
+          "rule": "PY-REMOVED-EXPORT",
+          "symbol": "rich.logging.Highlighter",
+          "message": "`Highlighter` was only imported into `rich.logging` (from `rich.highlighter.Highlighter`), not defined or listed in `__all__` there; it is gone"
+        },
+        {
+          "severity": "review",
+          "rule": "PY-REMOVED-EXPORT",
+          "symbol": "rich.logging.Path",
+          "message": "`Path` (imported from outside the distribution as `pathlib.Path`) is no longer reachable from `rich.logging`"
+        },
+        {
+          "severity": "review",
+          "rule": "PY-REMOVED-EXPORT",
+          "symbol": "rich.logging.Traceback",
+          "message": "`Traceback` was only imported into `rich.logging` (from `rich.traceback.Traceback`), not defined or listed in `__all__` there; it is gone"
+        },
+        {
+          "severity": "review",
+          "rule": "PY-REMOVED-EXPORT",
+          "symbol": "rich.protocol.isclass",
+          "message": "`isclass` (imported from outside the distribution as `inspect.isclass`) is no longer reachable from `rich.protocol`"
+        },
+        {
+          "severity": "review",
+          "rule": "PY-REMOVED-EXPORT",
+          "symbol": "rich.repr.inspect",
+          "message": "`inspect` (imported from outside the distribution as `inspect`) is no longer reachable from `rich.repr`"
+        },
+        {
+          "severity": "review",
+          "rule": "PY-REMOVED-EXPORT",
+          "symbol": "rich.segment.getLogger",
+          "message": "`getLogger` (imported from outside the distribution as `logging.getLogger`) is no longer reachable from `rich.segment`"
+        },
+        {
+          "severity": "review",
+          "rule": "PY-REMOVED-EXPORT",
+          "symbol": "rich.style.randint",
+          "message": "`randint` (imported from outside the distribution as `random.randint`) is no longer reachable from `rich.style`"
+        },
+        {
+          "severity": "review",
+          "rule": "PY-REMOVED-EXPORT",
+          "symbol": "rich.syntax.ConsoleOptions",
+          "message": "`ConsoleOptions` was only imported into `rich.syntax` (from `rich.console.ConsoleOptions`), not defined or listed in `__all__` there; it is gone"
+        },
+        {
+          "severity": "review",
+          "rule": "PY-REMOVED-EXPORT",
+          "symbol": "rich.syntax.JustifyMethod",
+          "message": "`JustifyMethod` was only imported into `rich.syntax` (from `rich.console.JustifyMethod`), not defined or listed in `__all__` there; it is gone"
+        },
+        {
+          "severity": "review",
+          "rule": "PY-REMOVED-EXPORT",
+          "symbol": "rich.syntax.RenderResult",
+          "message": "`RenderResult` was only imported into `rich.syntax` (from `rich.console.RenderResult`), not defined or listed in `__all__` there; it is gone"
+        },
+        {
+          "severity": "review",
+          "rule": "PY-REMOVED-EXPORT",
+          "symbol": "rich.theme.configparser",
+          "message": "`configparser` (imported from outside the distribution as `configparser`) is no longer reachable from `rich.theme`"
+        }
+      ]
+    },
+    {
+      "id": "control-pypi-tqdm-4.70.0-4.70.1",
+      "ecosystem": "pypi",
+      "package": "tqdm",
+      "old": "4.70.0",
+      "new": "4.70.1",
+      "exit_code": 0,
+      "complete": true,
+      "counts": {
+        "breaking": 0,
+        "semantic": 0,
+        "review": 0,
+        "additive": 0
+      },
+      "bytes": 160383,
+      "seconds": 0.025722292717546225,
+      "median_seconds": 0.019473442807793617,
+      "findings": []
+    },
+    {
+      "id": "control-npm-axios-1.21.0-1.21.1",
+      "ecosystem": "npm",
+      "package": "axios",
+      "old": "1.21.0",
+      "new": "1.21.1",
+      "exit_code": 0,
+      "complete": true,
+      "counts": {
+        "breaking": 0,
+        "semantic": 0,
+        "review": 1,
+        "additive": 0
+      },
+      "bytes": 1255203,
+      "seconds": 0.017872349824756384,
+      "median_seconds": 0.015729593578726053,
+      "findings": [
+        {
+          "severity": "review",
+          "rule": "TS-PARAM-TYPE-NARROWED",
+          "symbol": "axios [node16-import, bundler, node10]#AxiosHeaders.get",
+          "message": "parameter `parser` still has type `typeof AxiosHeaders.parseParameters`, but that declaration (not exported itself) changed and no longer accepts OLD values (OLD overload 1) (assignability could not be decided)"
+        }
+      ]
+    },
+    {
+      "id": "control-npm-chalk-6.0.0-6.0.1",
+      "ecosystem": "npm",
+      "package": "chalk",
+      "old": "6.0.0",
+      "new": "6.0.1",
+      "exit_code": 0,
+      "complete": true,
+      "counts": {
+        "breaking": 0,
+        "semantic": 0,
+        "review": 0,
+        "additive": 0
+      },
+      "bytes": 32851,
+      "seconds": 0.0026476290076971054,
+      "median_seconds": 0.001954159699380398,
+      "findings": []
+    },
+    {
+      "id": "control-npm-commander-14.0.2-14.0.3",
+      "ecosystem": "npm",
+      "package": "commander",
+      "old": "14.0.2",
+      "new": "14.0.3",
+      "exit_code": 0,
+      "complete": true,
+      "counts": {
+        "breaking": 0,
+        "semantic": 0,
+        "review": 1,
+        "additive": 0
+      },
+      "bytes": 106375,
+      "seconds": 0.009751094039529562,
+      "median_seconds": 0.008341732434928417,
+      "findings": [
+        {
+          "severity": "review",
+          "rule": "TS-PARAM-TYPE-NARROWED",
+          "symbol": "commander [node16-import, bundler]#Command.action",
+          "message": "parameter `fn` still has type `(...args?: Any[]) => void | Promise[void]`, but that declaration (not exported itself) changed and no longer accepts OLD values (assignability could not be decided)"
+        }
+      ]
+    },
+    {
+      "id": "control-npm-date-fns-4.2.0-4.2.1",
+      "ecosystem": "npm",
+      "package": "date-fns",
+      "old": "4.2.0",
+      "new": "4.2.1",
+      "exit_code": 1,
+      "complete": false,
+      "counts": {
+        "breaking": 0,
+        "semantic": 0,
+        "review": 0,
+        "additive": 1480
+      },
+      "bytes": 5846827,
+      "seconds": 0.06973498687148094,
+      "median_seconds": 0.07148188492283225,
+      "findings": []
+    },
+    {
+      "id": "control-npm-dayjs-1.11.22-1.11.23",
+      "ecosystem": "npm",
+      "package": "dayjs",
+      "old": "1.11.22",
+      "new": "1.11.23",
+      "exit_code": 0,
+      "complete": true,
+      "counts": {
+        "breaking": 0,
+        "semantic": 0,
+        "review": 0,
+        "additive": 0
+      },
+      "bytes": 296203,
+      "seconds": 0.0045850686728954315,
+      "median_seconds": 0.004093770869076252,
+      "findings": []
+    },
+    {
+      "id": "control-npm-immer-11.2.13-11.2.14",
+      "ecosystem": "npm",
+      "package": "immer",
+      "old": "11.2.13",
+      "new": "11.2.14",
+      "exit_code": 0,
+      "complete": true,
+      "counts": {
+        "breaking": 0,
+        "semantic": 0,
+        "review": 0,
+        "additive": 0
+      },
+      "bytes": 539132,
+      "seconds": 0.004359823185950518,
+      "median_seconds": 0.0036813518963754177,
+      "findings": []
+    },
+    {
+      "id": "control-npm-nanoid-6.0.1-6.0.2",
+      "ecosystem": "npm",
+      "package": "nanoid",
+      "old": "6.0.1",
+      "new": "6.0.2",
+      "exit_code": 0,
+      "complete": true,
+      "counts": {
+        "breaking": 0,
+        "semantic": 0,
+        "review": 0,
+        "additive": 0
+      },
+      "bytes": 10268,
+      "seconds": 0.001968907658010721,
+      "median_seconds": 0.001296828966587782,
+      "findings": []
+    },
+    {
+      "id": "control-npm-redux-5.0.0-5.0.1",
+      "ecosystem": "npm",
+      "package": "redux",
+      "old": "5.0.0",
+      "new": "5.0.1",
+      "exit_code": 0,
+      "complete": true,
+      "counts": {
+        "breaking": 0,
+        "semantic": 0,
+        "review": 3,
+        "additive": 0
+      },
+      "bytes": 129175,
+      "seconds": 0.004199068993330002,
+      "median_seconds": 0.0041918461211025715,
+      "findings": [
+        {
+          "severity": "review",
+          "rule": "TS-RETURN-TYPE-WIDENED",
+          "symbol": "redux#StoreCreator.()",
+          "message": "returns `Store[S, A, UnknownIfNonSpecific[StateExt]] & Ext`; OLD returned `Store[S, A, StateExt] & Ext` (assignability could not be decided)"
+        },
+        {
+          "severity": "review",
+          "rule": "TS-RETURN-TYPE-WIDENED",
+          "symbol": "redux#createStore",
+          "message": "returns `Store[S, A, UnknownIfNonSpecific[StateExt]] & Ext`; OLD returned `Store[S, A, StateExt] & Ext` (assignability could not be decided)"
+        },
+        {
+          "severity": "review",
+          "rule": "TS-RETURN-TYPE-WIDENED",
+          "symbol": "redux#legacy_createStore",
+          "message": "returns `Store[S, A, UnknownIfNonSpecific[StateExt]] & Ext`; OLD returned `Store[S, A, StateExt] & Ext` (assignability could not be decided)"
+        }
+      ]
+    },
+    {
+      "id": "control-npm-socket.io-4.8.3-4.8.4",
+      "ecosystem": "npm",
+      "package": "socket.io",
+      "old": "4.8.3",
+      "new": "4.8.4",
+      "exit_code": 0,
+      "complete": true,
+      "counts": {
+        "breaking": 0,
+        "semantic": 0,
+        "review": 2,
+        "additive": 0
+      },
+      "bytes": 702866,
+      "seconds": 0.009671674109995365,
+      "median_seconds": 0.010826223995536566,
+      "findings": [
+        {
+          "severity": "review",
+          "rule": "TS-PARAM-TYPE-NARROWED",
+          "symbol": "socket.io#Server.attach",
+          "message": "parameter `srv` still has type `TServerInstance | number`, but that declaration (not exported itself) changed and no longer accepts OLD values (assignability could not be decided)"
+        },
+        {
+          "severity": "review",
+          "rule": "TS-PARAM-TYPE-NARROWED",
+          "symbol": "socket.io#Server.listen",
+          "message": "parameter `srv` still has type `TServerInstance | number`, but that declaration (not exported itself) changed and no longer accepts OLD values (assignability could not be decided)"
+        }
+      ]
+    },
+    {
+      "id": "control-npm-zod-4.6.6-4.6.7",
+      "ecosystem": "npm",
+      "package": "zod",
+      "old": "4.6.6",
+      "new": "4.6.7",
+      "exit_code": 0,
+      "complete": true,
+      "counts": {
+        "breaking": 0,
+        "semantic": 0,
+        "review": 50,
+        "additive": 0
+      },
+      "bytes": 2283878,
+      "seconds": 1.168621608056128,
+      "median_seconds": 1.1157852527685463,
+      "findings": [
+        {
+          "severity": "review",
+          "rule": "TS-PARAM-TYPE-NARROWED",
+          "symbol": "zod#core._stringFormat",
+          "message": "parameter `Class` still has type `typeof schemas.$ZodCustomStringFormat`, but that declaration (not exported itself) changed and no longer accepts OLD values (assignability could not be decided)"
+        },
+        {
+          "severity": "review",
+          "rule": "TS-PARAM-TYPE-NARROWED",
+          "symbol": "zod#core._stringbool",
+          "message": "parameter `Classes` still has type `{ Boolean?: typeof schemas.$ZodBoolean; Codec?: typeof schemas.$ZodCodec; String?: typeof schemas.$ZodString }`, but that declaration (not exported itself) changed and no longer accepts OLD values (assignability could not be decided)"
+        },
+        {
+          "severity": "review",
+          "rule": "TS-PARAM-TYPE-NARROWED",
+          "symbol": "zod#core.util.assignProp",
+          "message": "parameter `value` still has type `K extends keyof T ? T[K] : any`, but that declaration (not exported itself) changed and no longer accepts OLD values (assignability could not be decided)"
+        },
+        {
+          "severity": "review",
+          "rule": "TS-PARAM-TYPE-NARROWED",
+          "symbol": "zod#core.util.defineLazy",
+          "message": "parameter `getter` still has type `() => T[K]`, but that declaration (not exported itself) changed and no longer accepts OLD values (assignability could not be decided)"
+        },
+        {
+          "severity": "review",
+          "rule": "TS-PARAM-TYPE-NARROWED",
+          "symbol": "zod#core.util.defineLazyInternal",
+          "message": "parameter `compute` still has type `(zod: T[\"_zod\"]) => unknown`, but that declaration (not exported itself) changed and no longer accepts OLD values (assignability could not be decided)"
+        },
+        {
+          "severity": "review",
+          "rule": "TS-PARAM-TYPE-NARROWED",
+          "symbol": "zod#core.util.derived",
+          "message": "parameter `computes` still has type `{ [K in keyof T]?: (inst: T) => T[K]; }`, but that declaration (not exported itself) changed and no longer accepts OLD values (assignability could not be decided)"
+        },
+        {
+          "severity": "review",
+          "rule": "TS-PARAM-TYPE-NARROWED",
+          "symbol": "zod#default.hash",
+          "message": "parameter `params` still has type `{ enc?: Enc } & $ZodStringFormatParams`, but that declaration (not exported itself) changed and no longer accepts OLD values (assignability could not be decided)"
+        },
+        {
+          "severity": "review",
+          "rule": "TS-PARAM-TYPE-NARROWED",
+          "symbol": "zod/mini#exactPartial",
+          "message": "parameter `mask` still has type `M & Record[Exclude[keyof M, keyof T[\"shape\"]], never]`, but that declaration (not exported itself) changed and no longer accepts OLD values (OLD overload 2) (assignability could not be decided)"
+        },
+        {
+          "severity": "review",
+          "rule": "TS-PARAM-TYPE-NARROWED",
+          "symbol": "zod/mini#hash",
+          "message": "parameter `params` still has type `{ enc?: Enc } & $ZodStringFormatParams`, but that declaration (not exported itself) changed and no longer accepts OLD values (assignability could not be decided)"
+        },
+        {
+          "severity": "review",
+          "rule": "TS-PARAM-TYPE-NARROWED",
+          "symbol": "zod/mini#omit",
+          "message": "parameter `mask` still has type `M & Record[Exclude[keyof M, keyof T[\"shape\"]], never]`, but that declaration (not exported itself) changed and no longer accepts OLD values (assignability could not be decided)"
+        },
+        {
+          "severity": "review",
+          "rule": "TS-PARAM-TYPE-NARROWED",
+          "symbol": "zod/mini#partial",
+          "message": "parameter `mask` still has type `M & Record[Exclude[keyof M, keyof T[\"shape\"]], never]`, but that declaration (not exported itself) changed and no longer accepts OLD values (OLD overload 2) (assignability could not be decided)"
+        },
+        {
+          "severity": "review",
+          "rule": "TS-PARAM-TYPE-NARROWED",
+          "symbol": "zod/mini#pick",
+          "message": "parameter `mask` still has type `M & Record[Exclude[keyof M, keyof T[\"shape\"]], never]`, but that declaration (not exported itself) changed and no longer accepts OLD values (assignability could not be decided)"
+        },
+        {
+          "severity": "review",
+          "rule": "TS-PARAM-TYPE-NARROWED",
+          "symbol": "zod/mini#required",
+          "message": "parameter `mask` still has type `M & Record[Exclude[keyof M, keyof T[\"shape\"]], never]`, but that declaration (not exported itself) changed and no longer accepts OLD values (OLD overload 2) (assignability could not be decided)"
+        },
+        {
+          "severity": "review",
+          "rule": "TS-PARAM-TYPE-NARROWED",
+          "symbol": "zod/v3#Schema._refinement",
+          "message": "parameter `refinement` still has type `RefinementEffect<Output>[\"refinement\"]`, but that declaration (not exported itself) changed and no longer accepts OLD values (assignability could not be decided)"
+        },
+        {
+          "severity": "review",
+          "rule": "TS-PARAM-TYPE-NARROWED",
+          "symbol": "zod/v3#ZodAny._refinement",
+          "message": "parameter `refinement` still has type `RefinementEffect<Output>[\"refinement\"]`, but that declaration (not exported itself) changed and no longer accepts OLD values (assignability could not be decided)"
+        },
+        {
+          "severity": "review",
+          "rule": "TS-PARAM-TYPE-NARROWED",
+          "symbol": "zod/v3#ZodArray._refinement",
+          "message": "parameter `refinement` still has type `RefinementEffect<Output>[\"refinement\"]`, but that declaration (not exported itself) changed and no longer accepts OLD values (assignability could not be decided)"
+        },
+        {
+          "severity": "review",
+          "rule": "TS-PARAM-TYPE-NARROWED",
+          "symbol": "zod/v3#ZodBigInt._refinement",
+          "message": "parameter `refinement` still has type `RefinementEffect<Output>[\"refinement\"]`, but that declaration (not exported itself) changed and no longer accepts OLD values (assignability could not be decided)"
+        },
+        {
+          "severity": "review",
+          "rule": "TS-PARAM-TYPE-NARROWED",
+          "symbol": "zod/v3#ZodBoolean._refinement",
+          "message": "parameter `refinement` still has type `RefinementEffect<Output>[\"refinement\"]`, but that declaration (not exported itself) changed and no longer accepts OLD values (assignability could not be decided)"
+        },
+        {
+          "severity": "review",
+          "rule": "TS-PARAM-TYPE-NARROWED",
+          "symbol": "zod/v3#ZodBranded._refinement",
+          "message": "parameter `refinement` still has type `RefinementEffect<Output>[\"refinement\"]`, but that declaration (not exported itself) changed and no longer accepts OLD values (assignability could not be decided)"
+        },
+        {
+          "severity": "review",
+          "rule": "TS-PARAM-TYPE-NARROWED",
+          "symbol": "zod/v3#ZodCatch._refinement",
+          "message": "parameter `refinement` still has type `RefinementEffect<Output>[\"refinement\"]`, but that declaration (not exported itself) changed and no longer accepts OLD values (assignability could not be decided)"
+        },
+        {
+          "severity": "review",
+          "rule": "TS-PARAM-TYPE-NARROWED",
+          "symbol": "zod/v3#ZodDate._refinement",
+          "message": "parameter `refinement` still has type `RefinementEffect<Output>[\"refinement\"]`, but that declaration (not exported itself) changed and no longer accepts OLD values (assignability could not be decided)"
+        },
+        {
+          "severity": "review",
+          "rule": "TS-PARAM-TYPE-NARROWED",
+          "symbol": "zod/v3#ZodDefault._refinement",
+          "message": "parameter `refinement` still has type `RefinementEffect<Output>[\"refinement\"]`, but that declaration (not exported itself) changed and no longer accepts OLD values (assignability could not be decided)"
+        },
+        {
+          "severity": "review",
+          "rule": "TS-PARAM-TYPE-NARROWED",
+          "symbol": "zod/v3#ZodDiscriminatedUnion._refinement",
+          "message": "parameter `refinement` still has type `RefinementEffect<Output>[\"refinement\"]`, but that declaration (not exported itself) changed and no longer accepts OLD values (assignability could not be decided)"
+        },
+        {
+          "severity": "review",
+          "rule": "TS-PARAM-TYPE-NARROWED",
+          "symbol": "zod/v3#ZodEffects._refinement",
+          "message": "parameter `refinement` still has type `RefinementEffect<Output>[\"refinement\"]`, but that declaration (not exported itself) changed and no longer accepts OLD values (assignability could not be decided)"
+        },
+        {
+          "severity": "review",
+          "rule": "TS-PARAM-TYPE-NARROWED",
+          "symbol": "zod/v3#ZodEnum._refinement",
+          "message": "parameter `refinement` still has type `RefinementEffect<Output>[\"refinement\"]`, but that declaration (not exported itself) changed and no longer accepts OLD values (assignability could not be decided)"
+        },
+        {
+          "severity": "review",
+          "rule": "TS-PARAM-TYPE-NARROWED",
+          "symbol": "zod/v3#ZodFunction._refinement",
+          "message": "parameter `refinement` still has type `RefinementEffect<Output>[\"refinement\"]`, but that declaration (not exported itself) changed and no longer accepts OLD values (assignability could not be decided)"
+        },
+        {
+          "severity": "review",
+          "rule": "TS-PARAM-TYPE-NARROWED",
+          "symbol": "zod/v3#ZodIntersection._refinement",
+          "message": "parameter `refinement` still has type `RefinementEffect<Output>[\"refinement\"]`, but that declaration (not exported itself) changed and no longer accepts OLD values (assignability could not be decided)"
+        },
+        {
+          "severity": "review",
+          "rule": "TS-PARAM-TYPE-NARROWED",
+          "symbol": "zod/v3#ZodLazy._refinement",
+          "message": "parameter `refinement` still has type `RefinementEffect<Output>[\"refinement\"]`, but that declaration (not exported itself) changed and no longer accepts OLD values (assignability could not be decided)"
+        },
+        {
+          "severity": "review",
+          "rule": "TS-PARAM-TYPE-NARROWED",
+          "symbol": "zod/v3#ZodLiteral._refinement",
+          "message": "parameter `refinement` still has type `RefinementEffect<Output>[\"refinement\"]`, but that declaration (not exported itself) changed and no longer accepts OLD values (assignability could not be decided)"
+        },
+        {
+          "severity": "review",
+          "rule": "TS-PARAM-TYPE-NARROWED",
+          "symbol": "zod/v3#ZodMap._refinement",
+          "message": "parameter `refinement` still has type `RefinementEffect<Output>[\"refinement\"]`, but that declaration (not exported itself) changed and no longer accepts OLD values (assignability could not be decided)"
+        },
+        {
+          "severity": "review",
+          "rule": "TS-PARAM-TYPE-NARROWED",
+          "symbol": "zod/v3#ZodNaN._refinement",
+          "message": "parameter `refinement` still has type `RefinementEffect<Output>[\"refinement\"]`, but that declaration (not exported itself) changed and no longer accepts OLD values (assignability could not be decided)"
+        },
+        {
+          "severity": "review",
+          "rule": "TS-PARAM-TYPE-NARROWED",
+          "symbol": "zod/v3#ZodNativeEnum._refinement",
+          "message": "parameter `refinement` still has type `RefinementEffect<Output>[\"refinement\"]`, but that declaration (not exported itself) changed and no longer accepts OLD values (assignability could not be decided)"
+        },
+        {
+          "severity": "review",
+          "rule": "TS-PARAM-TYPE-NARROWED",
+          "symbol": "zod/v3#ZodNever._refinement",
+          "message": "parameter `refinement` still has type `RefinementEffect<Output>[\"refinement\"]`, but that declaration (not exported itself) changed and no longer accepts OLD values (assignability could not be decided)"
+        },
+        {
+          "severity": "review",
+          "rule": "TS-PARAM-TYPE-NARROWED",
+          "symbol": "zod/v3#ZodNull._refinement",
+          "message": "parameter `refinement` still has type `RefinementEffect<Output>[\"refinement\"]`, but that declaration (not exported itself) changed and no longer accepts OLD values (assignability could not be decided)"
+        },
+        {
+          "severity": "review",
+          "rule": "TS-PARAM-TYPE-NARROWED",
+          "symbol": "zod/v3#ZodNullable._refinement",
+          "message": "parameter `refinement` still has type `RefinementEffect<Output>[\"refinement\"]`, but that declaration (not exported itself) changed and no longer accepts OLD values (assignability could not be decided)"
+        },
+        {
+          "severity": "review",
+          "rule": "TS-PARAM-TYPE-NARROWED",
+          "symbol": "zod/v3#ZodNumber._refinement",
+          "message": "parameter `refinement` still has type `RefinementEffect<Output>[\"refinement\"]`, but that declaration (not exported itself) changed and no longer accepts OLD values (assignability could not be decided)"
+        },
+        {
+          "severity": "review",
+          "rule": "TS-PARAM-TYPE-NARROWED",
+          "symbol": "zod/v3#ZodObject._refinement",
+          "message": "parameter `refinement` still has type `RefinementEffect<Output>[\"refinement\"]`, but that declaration (not exported itself) changed and no longer accepts OLD values (assignability could not be decided)"
+        },
+        {
+          "severity": "review",
+          "rule": "TS-PARAM-TYPE-NARROWED",
+          "symbol": "zod/v3#ZodOptional._refinement",
+          "message": "parameter `refinement` still has type `RefinementEffect<Output>[\"refinement\"]`, but that declaration (not exported itself) changed and no longer accepts OLD values (assignability could not be decided)"
+        },
+        {
+          "severity": "review",
+          "rule": "TS-PARAM-TYPE-NARROWED",
+          "symbol": "zod/v3#ZodPipeline._refinement",
+          "message": "parameter `refinement` still has type `RefinementEffect<Output>[\"refinement\"]`, but that declaration (not exported itself) changed and no longer accepts OLD values (assignability could not be decided)"
+        },
+        {
+          "severity": "review",
+          "rule": "TS-PARAM-TYPE-NARROWED",
+          "symbol": "zod/v3#ZodPromise._refinement",
+          "message": "parameter `refinement` still has type `RefinementEffect<Output>[\"refinement\"]`, but that declaration (not exported itself) changed and no longer accepts OLD values (assignability could not be decided)"
+        },
+        {
+          "severity": "review",
+          "rule": "TS-PARAM-TYPE-NARROWED",
+          "symbol": "zod/v3#ZodReadonly._refinement",
+          "message": "parameter `refinement` still has type `RefinementEffect<Output>[\"refinement\"]`, but that declaration (not exported itself) changed and no longer accepts OLD values (assignability could not be decided)"
+        },
+        {
+          "severity": "review",
+          "rule": "TS-PARAM-TYPE-NARROWED",
+          "symbol": "zod/v3#ZodRecord._refinement",
+          "message": "parameter `refinement` still has type `RefinementEffect<Output>[\"refinement\"]`, but that declaration (not exported itself) changed and no longer accepts OLD values (assignability could not be decided)"
+        },
+        {
+          "severity": "review",
+          "rule": "TS-PARAM-TYPE-NARROWED",
+          "symbol": "zod/v3#ZodSet._refinement",
+          "message": "parameter `refinement` still has type `RefinementEffect<Output>[\"refinement\"]`, but that declaration (not exported itself) changed and no longer accepts OLD values (assignability could not be decided)"
+        },
+        {
+          "severity": "review",
+          "rule": "TS-PARAM-TYPE-NARROWED",
+          "symbol": "zod/v3#ZodString._refinement",
+          "message": "parameter `refinement` still has type `RefinementEffect<Output>[\"refinement\"]`, but that declaration (not exported itself) changed and no longer accepts OLD values (assignability could not be decided)"
+        },
+        {
+          "severity": "review",
+          "rule": "TS-PARAM-TYPE-NARROWED",
+          "symbol": "zod/v3#ZodSymbol._refinement",
+          "message": "parameter `refinement` still has type `RefinementEffect<Output>[\"refinement\"]`, but that declaration (not exported itself) changed and no longer accepts OLD values (assignability could not be decided)"
+        },
+        {
+          "severity": "review",
+          "rule": "TS-PARAM-TYPE-NARROWED",
+          "symbol": "zod/v3#ZodTuple._refinement",
+          "message": "parameter `refinement` still has type `RefinementEffect<Output>[\"refinement\"]`, but that declaration (not exported itself) changed and no longer accepts OLD values (assignability could not be decided)"
+        },
+        {
+          "severity": "review",
+          "rule": "TS-PARAM-TYPE-NARROWED",
+          "symbol": "zod/v3#ZodUndefined._refinement",
+          "message": "parameter `refinement` still has type `RefinementEffect<Output>[\"refinement\"]`, but that declaration (not exported itself) changed and no longer accepts OLD values (assignability could not be decided)"
+        },
+        {
+          "severity": "review",
+          "rule": "TS-PARAM-TYPE-NARROWED",
+          "symbol": "zod/v3#ZodUnion._refinement",
+          "message": "parameter `refinement` still has type `RefinementEffect<Output>[\"refinement\"]`, but that declaration (not exported itself) changed and no longer accepts OLD values (assignability could not be decided)"
+        },
+        {
+          "severity": "review",
+          "rule": "TS-PARAM-TYPE-NARROWED",
+          "symbol": "zod/v3#ZodUnknown._refinement",
+          "message": "parameter `refinement` still has type `RefinementEffect<Output>[\"refinement\"]`, but that declaration (not exported itself) changed and no longer accepts OLD values (assignability could not be decided)"
+        },
+        {
+          "severity": "review",
+          "rule": "TS-PARAM-TYPE-NARROWED",
+          "symbol": "zod/v3#ZodVoid._refinement",
+          "message": "parameter `refinement` still has type `RefinementEffect<Output>[\"refinement\"]`, but that declaration (not exported itself) changed and no longer accepts OLD values (assignability could not be decided)"
+        }
+      ]
+    }
+  ],
+  "latency": {
+    "runs_per_pair": 5,
+    "p50_ms": 19.5,
+    "p95_ms": 1115.8,
+    "max_ms": 1115.8,
+    "largest_pair_bytes": 5846827
+  }
+}

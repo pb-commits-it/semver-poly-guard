@@ -1,0 +1,7 @@
+# Default rules, minus downloaded third-party tools cached by the local scripts (never committed).
+[extend]
+useDefault = true
+
+[allowlist]
+description = "local tool cache"
+paths = ['''(^|/)\.toolchain/''']

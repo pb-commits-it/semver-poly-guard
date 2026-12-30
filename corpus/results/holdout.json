@@ -1,0 +1,555 @@
+{
+  "tool": "semver-poly-guard 0.1.0",
+  "host": {
+    "cpu": "AMD Ryzen 7 9700X (16 logical CPUs)",
+    "logical_cpus": 16,
+    "os": "Linux 7.0.0-42-generic",
+    "load_1min_before": 17.57,
+    "load_1min_after": 15.43,
+    "nvme_temp_c_before": 80,
+    "nvme_temp_c_after": 79
+  },
+  "rows": [
+    {
+      "id": "holdout-pypi-aiohttp-3.9.0-gunicorn-tokio-worker-removed",
+      "ecosystem": "pypi",
+      "package": "aiohttp",
+      "old": "3.8.6",
+      "new": "3.9.0",
+      "exit_code": 1,
+      "complete": true,
+      "counts": {
+        "breaking": 24,
+        "semantic": 0,
+        "review": 54,
+        "additive": 62
+      },
+      "bytes": 2360073,
+      "seconds": 0.08361138682812452,
+      "median_seconds": 0.08224521717056632,
+      "kind": "removed-export",
+      "symbol": "aiohttp.worker.GunicornTokioWebWorker",
+      "outcome": "caught",
+      "evidence": [
+        {
+          "severity": "breaking",
+          "rule": "PY-REMOVED-EXPORT",
+          "symbol": "aiohttp.worker.GunicornTokioWebWorker",
+          "message": "class `GunicornTokioWebWorker` is no longer importable from `aiohttp.worker`"
+        }
+      ]
+    },
+    {
+      "id": "holdout-pypi-attrs-19.2.0-attribute-convert-removed",
+      "ecosystem": "pypi",
+      "package": "attrs",
+      "old": "19.1.0",
+      "new": "19.2.0",
+      "exit_code": 1,
+      "complete": true,
+      "counts": {
+        "breaking": 14,
+        "semantic": 0,
+        "review": 0,
+        "additive": 8
+      },
+      "bytes": 76501,
+      "seconds": 0.01357582164928317,
+      "median_seconds": 0.013090616092085838,
+      "kind": "removed-property",
+      "symbol": "attr.Attribute.convert",
+      "outcome": "caught",
+      "evidence": [
+        {
+          "severity": "breaking",
+          "rule": "PY-REMOVED-MEMBER",
+          "symbol": "attr.Attribute.convert",
+          "message": "attribute `convert` was removed from `attr.Attribute`"
+        }
+      ]
+    },
+    {
+      "id": "holdout-pypi-cattrs-1.10.0-omit-if-default-param-renamed",
+      "ecosystem": "pypi",
+      "package": "cattrs",
+      "old": "1.9.0",
+      "new": "1.10.0",
+      "exit_code": 1,
+      "complete": true,
+      "counts": {
+        "breaking": 2,
+        "semantic": 0,
+        "review": 0,
+        "additive": 14
+      },
+      "bytes": 55161,
+      "seconds": 0.006155140697956085,
+      "median_seconds": 0.005944062955677509,
+      "kind": "renamed-parameter",
+      "symbol": "cattr.gen.make_dict_unstructure_fn",
+      "outcome": "flagged",
+      "evidence": [
+        {
+          "severity": "breaking",
+          "rule": "PY-PARAM-REORDERED",
+          "symbol": "cattr.gen.make_dict_unstructure_fn",
+          "message": "positional parameters were reordered: `_cattrs_omit_if_default` is now filled by position as well as by keyword"
+        }
+      ]
+    },
+    {
+      "id": "holdout-pypi-celery-4.4.6-autoscaler-force-scale-removed",
+      "ecosystem": "pypi",
+      "package": "celery",
+      "old": "4.4.5",
+      "new": "4.4.6",
+      "exit_code": 1,
+      "complete": true,
+      "counts": {
+        "breaking": 14,
+        "semantic": 0,
+        "review": 3,
+        "additive": 1
+      },
+      "bytes": 853021,
+      "seconds": 0.10870296182110906,
+      "median_seconds": 0.10821392899379134,
+      "kind": "removed-method",
+      "symbol": "celery.worker.autoscale.Autoscaler.force_scale_up",
+      "outcome": "flagged",
+      "evidence": [
+        {
+          "severity": "review",
+          "rule": "PY-REMOVED-MEMBER",
+          "symbol": "celery.worker.autoscale.Autoscaler.force_scale_up",
+          "message": "method `force_scale_up` was removed from `celery.worker.autoscale.Autoscaler` (NEW inherits from outside the distribution or defines `__getattr__`, so it may still resolve)"
+        }
+      ]
+    },
+    {
+      "id": "holdout-pypi-marshmallow-3.23.0-nested-param-type-narrowed",
+      "ecosystem": "pypi",
+      "package": "marshmallow",
+      "old": "3.22.0",
+      "new": "3.23.0",
+      "exit_code": 0,
+      "complete": true,
+      "counts": {
+        "breaking": 0,
+        "semantic": 0,
+        "review": 2,
+        "additive": 1
+      },
+      "bytes": 98824,
+      "seconds": 0.018010695930570364,
+      "median_seconds": 0.01834549894556403,
+      "kind": "parameter-type-narrowed",
+      "symbol": "marshmallow.fields.Nested.__init__",
+      "outcome": "missed",
+      "evidence": []
+    },
+    {
+      "id": "holdout-pypi-more-itertools-11.0.2-running-statistics-moved",
+      "ecosystem": "pypi",
+      "package": "more-itertools",
+      "old": "11.0.1",
+      "new": "11.0.2",
+      "exit_code": 1,
+      "complete": true,
+      "counts": {
+        "breaking": 5,
+        "semantic": 0,
+        "review": 8,
+        "additive": 4
+      },
+      "bytes": 144121,
+      "seconds": 0.028285406064242125,
+      "median_seconds": 0.030704995151609182,
+      "kind": "removed-export",
+      "symbol": "more_itertools.more.running_statistics",
+      "outcome": "caught",
+      "evidence": [
+        {
+          "severity": "breaking",
+          "rule": "PY-REMOVED-EXPORT",
+          "symbol": "more_itertools.more.running_statistics",
+          "message": "function `running_statistics` is no longer importable from `more_itertools.more`"
+        }
+      ]
+    },
+    {
+      "id": "holdout-pypi-networkx-2.5-min-st-node-cut-return-type",
+      "ecosystem": "pypi",
+      "package": "networkx",
+      "old": "2.4",
+      "new": "2.5",
+      "exit_code": 1,
+      "complete": true,
+      "counts": {
+        "breaking": 63,
+        "semantic": 4,
+        "review": 230,
+        "additive": 98
+      },
+      "bytes": 3224063,
+      "seconds": 0.22594457864761353,
+      "median_seconds": 0.21884234063327312,
+      "kind": "return-type-changed",
+      "symbol": "networkx.algorithms.connectivity.minimum_st_node_cut",
+      "outcome": "missed",
+      "evidence": []
+    },
+    {
+      "id": "holdout-pypi-pandas-3.1.0-datetimearray-freq-removed",
+      "ecosystem": "pypi",
+      "package": "pandas",
+      "old": "3.0.6",
+      "new": "3.1.0",
+      "exit_code": 1,
+      "complete": true,
+      "counts": {
+        "breaking": 178,
+        "semantic": 2,
+        "review": 374,
+        "additive": 644
+      },
+      "bytes": 23439271,
+      "seconds": 2.581194099970162,
+      "median_seconds": 2.2947256853803992,
+      "kind": "removed-property",
+      "symbol": "pandas.arrays.DatetimeArray.freq",
+      "outcome": "missed",
+      "evidence": []
+    },
+    {
+      "id": "holdout-pypi-pillow-10.1.0-image-mode-read-only",
+      "ecosystem": "pypi",
+      "package": "pillow",
+      "old": "10.0.1",
+      "new": "10.1.0",
+      "exit_code": 1,
+      "complete": true,
+      "counts": {
+        "breaking": 1,
+        "semantic": 0,
+        "review": 1,
+        "additive": 4
+      },
+      "bytes": 6986472,
+      "seconds": 0.12659505615010858,
+      "median_seconds": 0.11464360821992159,
+      "kind": "attribute-made-read-only",
+      "symbol": "PIL.Image.Image.mode",
+      "outcome": "flagged",
+      "evidence": [
+        {
+          "severity": "breaking",
+          "rule": "PY-ATTR-NOW-READONLY",
+          "symbol": "PIL.Image.Image.mode",
+          "message": "`mode` on `PIL.Image.Image` can no longer be assigned (it became a read-only property)"
+        }
+      ]
+    },
+    {
+      "id": "holdout-pypi-pytest-4.1.0-config-warn-removed",
+      "ecosystem": "pypi",
+      "package": "pytest",
+      "old": "4.0.2",
+      "new": "4.1.0",
+      "exit_code": 1,
+      "complete": true,
+      "counts": {
+        "breaking": 28,
+        "semantic": 0,
+        "review": 0,
+        "additive": 0
+      },
+      "bytes": 433191,
+      "seconds": 0.03196366596966982,
+      "median_seconds": 0.03466829424723983,
+      "kind": "removed-method",
+      "symbol": "_pytest.config.Config.warn",
+      "outcome": "missed",
+      "evidence": []
+    },
+    {
+      "id": "holdout-npm-octokit-rest-16.3.2-endpoint-callback-param-removed",
+      "ecosystem": "npm",
+      "package": "@octokit/rest",
+      "old": "16.3.1",
+      "new": "16.3.2",
+      "exit_code": 0,
+      "complete": true,
+      "counts": {
+        "breaking": 0,
+        "semantic": 0,
+        "review": 0,
+        "additive": 0
+      },
+      "bytes": 213210,
+      "seconds": 0.07554875733330846,
+      "median_seconds": 0.06932691764086485,
+      "kind": "removed-parameter",
+      "symbol": "@octokit/rest#Github.oauthAuthorizations.listGrants",
+      "outcome": "missed",
+      "evidence": []
+    },
+    {
+      "id": "holdout-npm-reduxjs-toolkit-1.6.1-mutation-originalargs-removed",
+      "ecosystem": "npm",
+      "package": "@reduxjs/toolkit",
+      "old": "1.6.0",
+      "new": "1.6.1",
+      "exit_code": 0,
+      "complete": true,
+      "counts": {
+        "breaking": 0,
+        "semantic": 0,
+        "review": 6,
+        "additive": 0
+      },
+      "bytes": 3533151,
+      "seconds": 0.026278330944478512,
+      "median_seconds": 0.0254839607514441,
+      "kind": "removed-property",
+      "symbol": "@reduxjs/toolkit/dist/query/core/apiState#MutationSubState.originalArgs",
+      "outcome": "missed",
+      "evidence": []
+    },
+    {
+      "id": "holdout-npm-ajv-6.12.0-getschema-return-widened",
+      "ecosystem": "npm",
+      "package": "ajv",
+      "old": "6.11.0",
+      "new": "6.12.0",
+      "exit_code": 1,
+      "complete": true,
+      "counts": {
+        "breaking": 3,
+        "semantic": 0,
+        "review": 0,
+        "additive": 0
+      },
+      "bytes": 399055,
+      "seconds": 0.0070167602971196175,
+      "median_seconds": 0.006560558918863535,
+      "kind": "return-type-widened",
+      "symbol": "ajv#Ajv.getSchema",
+      "outcome": "caught",
+      "evidence": [
+        {
+          "severity": "breaking",
+          "rule": "TS-RETURN-TYPE-WIDENED",
+          "symbol": "ajv#Ajv.getSchema",
+          "message": "returns `ajv.ValidateFunction | undefined`; OLD returned `ajv.ValidateFunction`"
+        }
+      ]
+    },
+    {
+      "id": "holdout-npm-chart.js-3.1.1-tooltip-positioners-signature",
+      "ecosystem": "npm",
+      "package": "chart.js",
+      "old": "3.1.0",
+      "new": "3.1.1",
+      "exit_code": 1,
+      "complete": true,
+      "counts": {
+        "breaking": 1,
+        "semantic": 0,
+        "review": 2,
+        "additive": 0
+      },
+      "bytes": 544019,
+      "seconds": 0.02445248421281576,
+      "median_seconds": 0.02435243409126997,
+      "kind": "return-type-widened",
+      "symbol": "chart.js#Tooltip.positioners",
+      "outcome": "missed",
+      "evidence": []
+    },
+    {
+      "id": "holdout-npm-graphql-14.5.8-isspecifieddirective-predicate-removed",
+      "ecosystem": "npm",
+      "package": "graphql",
+      "old": "14.5.7",
+      "new": "14.5.8",
+      "exit_code": 0,
+      "complete": true,
+      "counts": {
+        "breaking": 0,
+        "semantic": 0,
+        "review": 0,
+        "additive": 0
+      },
+      "bytes": 775670,
+      "seconds": 0.01810063887387514,
+      "median_seconds": 0.019387528765946627,
+      "kind": "return-type-changed",
+      "symbol": "graphql#isSpecifiedDirective",
+      "outcome": "missed",
+      "evidence": []
+    },
+    {
+      "id": "holdout-npm-mobx-4.9.0-flow-signature-changed",
+      "ecosystem": "npm",
+      "package": "mobx",
+      "old": "4.8.0",
+      "new": "4.9.0",
+      "exit_code": 1,
+      "complete": true,
+      "counts": {
+        "breaking": 2,
+        "semantic": 0,
+        "review": 80,
+        "additive": 5
+      },
+      "bytes": 512105,
+      "seconds": 0.009118007030338049,
+      "median_seconds": 0.008674621116369963,
+      "kind": "parameter-type-narrowed",
+      "symbol": "mobx#flow",
+      "outcome": "flagged",
+      "evidence": [
+        {
+          "severity": "review",
+          "rule": "TS-PARAM-TYPE-NARROWED",
+          "symbol": "mobx#flow",
+          "message": "parameter `generator` now accepts `(...args?: Args) => IterableIterator[R]`; OLD accepted `(...args?: U) => FlowIterator[Any]` (assignability could not be decided)"
+        }
+      ]
+    },
+    {
+      "id": "holdout-npm-mongoose-5.13.12-filterquery-id-narrowed",
+      "ecosystem": "npm",
+      "package": "mongoose",
+      "old": "5.13.11",
+      "new": "5.13.12",
+      "exit_code": 1,
+      "complete": true,
+      "counts": {
+        "breaking": 1,
+        "semantic": 0,
+        "review": 14,
+        "additive": 0
+      },
+      "bytes": 1231635,
+      "seconds": 0.5611116420477629,
+      "median_seconds": 0.6450026780366898,
+      "kind": "parameter-type-narrowed",
+      "symbol": "mongoose#FilterQuery",
+      "outcome": "missed",
+      "evidence": []
+    },
+    {
+      "id": "holdout-npm-pino-7.6.4-logger-index-signature-removed",
+      "ecosystem": "npm",
+      "package": "pino",
+      "old": "7.6.3",
+      "new": "7.6.4",
+      "exit_code": 0,
+      "complete": true,
+      "counts": {
+        "breaking": 0,
+        "semantic": 0,
+        "review": 5,
+        "additive": 0
+      },
+      "bytes": 205284,
+      "seconds": 0.004653406795114279,
+      "median_seconds": 0.006083859130740166,
+      "kind": "removed-index-signature",
+      "symbol": "pino#Logger",
+      "outcome": "flagged",
+      "evidence": [
+        {
+          "severity": "review",
+          "rule": "TS-ALIAS-TYPE-CHANGED",
+          "symbol": "pino#Logger",
+          "message": "`Logger` changed from `pino.Logger` to `pino.Logger[Options]`: read: undecided; construct: undecided"
+        }
+      ]
+    },
+    {
+      "id": "holdout-npm-rxjs-6.4.0-combinelatest-type-params-changed",
+      "ecosystem": "npm",
+      "package": "rxjs",
+      "old": "6.3.3",
+      "new": "6.4.0",
+      "exit_code": 0,
+      "complete": true,
+      "counts": {
+        "breaking": 0,
+        "semantic": 0,
+        "review": 17,
+        "additive": 1
+      },
+      "bytes": 1939356,
+      "seconds": 0.0486532230861485,
+      "median_seconds": 0.04795214021578431,
+      "kind": "type-parameters-changed",
+      "symbol": "rxjs#combineLatest",
+      "outcome": "flagged",
+      "evidence": [
+        {
+          "severity": "review",
+          "rule": "TS-PARAM-TYPE-NARROWED",
+          "symbol": "rxjs#combineLatest",
+          "message": "parameter `v1` now accepts `[O1]`; OLD accepted `ObservableInput[T]` (OLD overload 1) (assignability could not be decided)"
+        },
+        {
+          "severity": "review",
+          "rule": "TS-RETURN-TYPE-WIDENED",
+          "symbol": "rxjs#combineLatest",
+          "message": "returns `Observable[R]`; OLD returned `Observable[[T, T2]]` (assignability could not be decided)"
+        }
+      ]
+    },
+    {
+      "id": "holdout-npm-vue-2.6.0-scoped-slot-return-narrowed",
+      "ecosystem": "npm",
+      "package": "vue",
+      "old": "2.5.22",
+      "new": "2.6.0",
+      "exit_code": 1,
+      "complete": true,
+      "counts": {
+        "breaking": 2,
+        "semantic": 0,
+        "review": 1,
+        "additive": 1
+      },
+      "bytes": 1435637,
+      "seconds": 0.01538352994248271,
+      "median_seconds": 0.016046812292188406,
+      "kind": "parameter-type-narrowed",
+      "symbol": "vue#VNodeData.scopedSlots",
+      "outcome": "missed",
+      "evidence": []
+    }
+  ],
+  "recall": {
+    "cases": 20,
+    "caught": 4,
+    "flagged": 6,
+    "indeterminate": 0,
+    "missed": 10,
+    "rate": 0.2,
+    "wilson95": [
+      0.08065766201776073,
+      0.41601743409331715
+    ],
+    "package_cluster_bootstrap95": [
+      0.05,
+      0.4
+    ],
+    "packages": 20,
+    "packages_all_caught": 4
+  },
+  "latency": {
+    "runs_per_pair": 5,
+    "p50_ms": 25.5,
+    "p95_ms": 645.0,
+    "max_ms": 2294.7,
+    "largest_pair_bytes": 23439271
+  }
+}

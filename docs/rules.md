@@ -1,0 +1,55 @@
+| Rule | Title | What it means |
+|---|---|---|
+| `PY-REMOVED-MODULE` | Public module removed | A public module or package (no underscore-prefixed path component) that OLD shipped is missing in NEW. `import pkg.mod` and `from pkg.mod import x` fail with ModuleNotFoundError. |
+| `PY-REMOVED-EXPORT` | Public name removed from a module | A public name that OLD's module bound (definition, in-distribution import or `__all__` entry) is no longer bound in NEW. `from pkg import name` fails with ImportError. Names that were only imported from outside the distribution, names bound only on some code paths, and modules with a module-level `__getattr__` produce review findings instead. |
+| `PY-PARAM-REMOVED` | Parameter removed | A parameter OLD accepted (by position or by keyword) is gone, so a call that bound against OLD raises TypeError against NEW. Decided by exact call-set inclusion; the witness is a failing call. |
+| `PY-PARAM-RENAMED` | Parameter renamed | A positional-or-keyword parameter kept its position but changed its name: positional callers still work, keyword callers get TypeError. |
+| `PY-PARAM-REQUIRED-ADDED` | Required parameter added | NEW requires an argument OLD did not, so existing calls that omit it raise TypeError. |
+| `PY-PARAM-DEFAULT-REMOVED` | Parameter default removed | A parameter that had a default in OLD is required in NEW; calls that omitted it break. |
+| `PY-PARAM-KIND-CHANGED` | Parameter passing kind narrowed | A parameter became keyword-only (positional callers break) or positional-only (keyword callers break). |
+| `PY-VARARGS-REMOVED` | `*args` removed | OLD accepted extra positional arguments through `*args`; NEW does not. |
+| `PY-VARKW-REMOVED` | `**kwargs` removed | OLD accepted arbitrary keyword arguments through `**kwargs`; NEW does not. |
+| `PY-PARAM-REORDERED` | Positional parameters reordered | Parameters changed position. When some OLD call now fails (for example a value now arrives both by position and by keyword) the finding is breaking. When every OLD call still binds but positional arguments land in different parameters, the finding is semantic: the call works and means something else. |
+| `PY-ASYNC-CHANGED` | Function became, or stopped being, a coroutine function | `def` <-> `async def`: callers either receive a coroutine instead of a result or `await` a non-awaitable. |
+| `PY-KIND-CHANGED` | Kind of a public name changed | A public function became a non-callable (module, constant), or similar. Changes to a variable are review findings because a callable object may have been assigned. |
+| `PY-REMOVED-MEMBER` | Class member removed | A public method, property or attribute of a public class (including members it inherited from classes in the distribution) is gone. Attribute access raises AttributeError. Classes that inherit from outside the distribution or define `__getattr__` produce review findings, as do attributes OLD only declared by annotation. Inherited members are reported once, at the public class that declares them. |
+| `PY-ENUM-MEMBER-REMOVED` | Enum member removed | `Enum.MEMBER` raises AttributeError and `Enum['MEMBER']` raises KeyError. |
+| `PY-BASE-REMOVED` | Base class removed | A class no longer derives from an ancestor it had in OLD (by MRO), so `isinstance`, `issubclass` and `except Base:` checks against that ancestor stop matching, and the ancestor's members disappear. |
+| `PY-ATTR-NOW-READONLY` | Attribute can no longer be assigned | A writable attribute or settable property became a read-only property; assignments raise AttributeError. |
+| `PY-PARAM-TYPE-NARROWED` | Parameter type narrowed | Typing surface. A value of the OLD parameter type is no longer assignable to the NEW parameter type (parameters are inputs, so they must stay contravariant: NEW must accept everything OLD accepted). |
+| `PY-RETURN-TYPE-WIDENED` | Return type widened | Typing surface. A value of the NEW return type is no longer assignable to the OLD return type (returns are outputs and must stay covariant). For overloads, the return of the overload NEW selects for an OLD call is compared. |
+| `PY-OVERLOAD-NOT-ACCEPTED` | Overloaded call no longer accepted | Typing surface. A call shape with argument types that an OLD overload accepted selects no NEW overload, even after the typing spec's union expansion of arguments. |
+| `PY-ATTR-TYPE-CHANGED` | Attribute or variable type changed incompatibly | Typing surface. Reading the attribute gives a type not assignable to OLD's (covariant), or, for writable attributes, OLD values can no longer be assigned (writable attributes are invariant). |
+| `PY-TYPEDDICT-KEY-REQUIRED-ADDED` | Required TypedDict key added | Typing surface. Dictionaries built for OLD lack the new key and no longer type-check. |
+| `PY-TYPEDDICT-KEY-NOW-REQUIRED` | TypedDict key became required | Typing surface. Dictionaries that omitted the key no longer type-check. |
+| `PY-TYPEDDICT-KEY-NOW-OPTIONAL` | TypedDict key became optional | Typing surface. Code that reads `d[key]` without a check no longer type-checks. |
+| `PY-PROTOCOL-MEMBER-ADDED` | Protocol member added | Typing surface. Classes that structurally implemented the OLD protocol no longer match it. |
+| `PY-MODULE-RAISES-ON-IMPORT` | Module raises when imported | NEW's module reaches a module-level `raise` that OLD's did not: always (breaking), or only on some paths such as a missing optional dependency (review). Its names are not reported one by one. |
+| `WHL-EXT-MODULE-MISSING` | Extension module missing from the wheel | Binary surface, matched wheels. A compiled module OLD's wheel contained is in NEW's wheel neither as an extension nor as Python source. Breaking when the module is public or NEW's own code imports it unconditionally; review for other private modules. |
+| `WHL-EXT-INIT-MISSING` | Extension module lost its init symbol | Binary surface. The module's `PyInit_<name>` (PEP 489 `PyInitU_` for non-ASCII names) is no longer exported, so CPython cannot import it. |
+| `WHL-SHARED-EXPORT-REMOVED` | Bundled shared library exports fewer symbols | Binary surface, review. Only code that links against the bundled library directly is affected; export tables say nothing general about ABI compatibility. |
+| `WHL-REQUIRES-PYTHON-TIGHTENED` | Requires-Python excludes interpreters that were supported | Packaging surface. With release directories: some interpreter that a NEW wheel's tags match is excluded by NEW's Requires-Python, and no other NEW artifact installs there, although OLD's wheels did (breaking). With single wheels the whole release is unknown, so it is review. |
+| `WHL-PLATFORM-DROPPED` | Platform no longer has an installable artifact | Packaging surface, release directories. An environment (CPython version x OS/arch/libc level) that one of OLD's wheels installed on has no installable NEW artifact at all. |
+| `WHL-NOW-SOURCE-ONLY` | Environment now needs a source build | Packaging surface, review. OLD served the environment with a wheel; NEW only with an sdist, whose build may or may not succeed there. |
+| `TS-REMOVED-ENTRY` | Entry point removed | A `package.json` subpath (or the package root) that resolved to declarations in OLD, under the node16 (import or require) or bundler scenario, no longer does. `import ... from "pkg/sub"` fails. |
+| `TS-REMOVED-EXPORT` | Export removed | A name exported from an entry point (directly, through `export {..} from`, `export *`, a namespace, or `export =`) is gone. Review when NEW re-exports another package with `export *`. |
+| `TS-MEANING-REMOVED` | Export lost a meaning | The name is still exported but is no longer a value (a class became an interface: `new X()` fails), a type, or a namespace. |
+| `TS-KIND-CHANGED` | Kind of an export changed | A declaration changed kind (class to interface, enum to type alias, method to property). |
+| `TS-PARAM-REQUIRED-ADDED` | Call needs more arguments | Some argument count OLD accepted (in any overload) is below the minimum of every NEW overload: a new required parameter, or an optional one that became required. Constructors included. |
+| `TS-PARAM-REMOVED` | Call accepts fewer arguments | Some argument count OLD accepted is above the maximum of every NEW overload (a removed parameter or overload). TypeScript rejects excess arguments. |
+| `TS-TYPEPARAM-REQUIRED-ADDED` | Generic needs more type arguments | A type parameter without a default was added; explicit instantiations like `Pair<A, B>` no longer compile. |
+| `TS-TYPEPARAM-REMOVED` | Generic accepts fewer type arguments | A type parameter was removed; explicit instantiations with the old count no longer compile. |
+| `TS-ABSTRACT-ADDED` | Class became abstract | `new X()` no longer compiles. |
+| `TS-MEMBER-REMOVED` | Class or interface member removed | A public property or method is gone. Review when NEW has an index signature or inherits members that may still provide it. |
+| `TS-READONLY-ADDED` | Property became readonly | Assignments to the property no longer compile. |
+| `TS-ENUM-MEMBER-REMOVED` | Enum member removed | `Enum.Member` no longer compiles. |
+| `TS-ENUM-VALUE-CHANGED` | Enum member value changed | Semantic: code still compiles, but stored or compared raw values (and inlined `const enum` values) change meaning. |
+| `TS-PARAM-TYPE-NARROWED` | Parameter type narrowed | A call with OLD's parameter types selects no NEW overload by types (TypeScript picks the first overload whose parameters accept every argument; unions are not split). Parameters are contravariant. |
+| `TS-RETURN-TYPE-WIDENED` | Return type widened | The overload NEW selects returns a type not assignable to OLD's return type (returns are covariant; an OLD `void` return accepts anything). |
+| `TS-VALUE-TYPE-CHANGED` | Exported value's type changed | Reading an exported `const`/`let` gives a type not assignable to OLD's. |
+| `TS-PROP-TYPE-CHANGED` | Property type changed incompatibly | Reading the property gives a type not assignable to OLD's (read), or OLD values can no longer be written or used in object literals (write/construct; interfaces and mutable class properties). |
+| `TS-PROP-OPTIONAL-CHANGED` | Property optionality changed | Required to optional: reads now give a possibly-undefined value (strictNullChecks). Optional to required (interfaces): object literals that omitted it no longer type-check. |
+| `TS-PROP-REQUIRED-ADDED` | Required member added to an interface or object type | Object literals and classes built against OLD lack the member and no longer type-check (construct and implement operations). |
+| `TS-ALIAS-TYPE-CHANGED` | Type alias changed incompatibly | Consumers both read values of an exported alias and build their own: a NEW alias not assignable to OLD breaks readers; OLD values not assignable to NEW break code that constructs or annotates them. The finding names the operation. |
+| `TS-ADDED` | API added | A new entry point or export. Additive changes need at least a minor release. |
+| `PY-ADDED` | Public API added | A public module or name exists in NEW but not in OLD. Additive changes need at least a minor release. |
