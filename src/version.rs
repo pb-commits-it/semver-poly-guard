@@ -49,6 +49,14 @@ impl std::fmt::Display for VersionError {
     }
 }
 
+/// Extracted PEP 440 pre/post/dev suffix components.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Pep440Parts {
+    pub(crate) pre: Option<(u8, u64)>,
+    pub(crate) post: Option<u64>,
+    pub(crate) dev: Option<u64>,
+}
+
 /// A parsed version: release components plus an ordering key for everything else.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Version {
@@ -58,6 +66,8 @@ pub struct Version {
     pub epoch: u64,
     /// Release components.
     pub release: Vec<u64>,
+    /// SemVer 2.0 build metadata (text after `+`), ignored for precedence; always `None` for PEP 440.
+    pub build: Option<String>,
     /// Suffix ordering key.
     suffix: Suffix,
 }
@@ -104,7 +114,7 @@ impl PartialOrd for Ident {
     }
 }
 
-fn cmp_release(a: &[u64], b: &[u64]) -> Ordering {
+pub(crate) fn cmp_release(a: &[u64], b: &[u64]) -> Ordering {
     let n = a.len().max(b.len());
     for i in 0..n {
         let x = a.get(i).copied().unwrap_or(0);
@@ -117,36 +127,76 @@ fn cmp_release(a: &[u64], b: &[u64]) -> Ordering {
     Ordering::Equal
 }
 
+fn parse_semver_u64(s: &str) -> Option<u64> {
+    if s.is_empty() || !s.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    if s.len() > 1 && s.starts_with('0') {
+        return None;
+    }
+    s.parse::<u64>().ok()
+}
+
+fn valid_semver_ident(s: &str) -> bool {
+    !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+}
+
 impl Version {
-    /// Parse a SemVer 2.0 version (`1.2.3-rc.1+build`), also accepting a leading `v`.
+    /// Parse a strict SemVer 2.0 version (`1.2.3-rc.1+build`), accepting at most one leading `v`.
+    /// Numeric core and pre-release identifiers are bounded to `u64`.
     pub fn semver(text: &str) -> Result<Version, VersionError> {
-        let t = text.trim().trim_start_matches('v');
-        let core_pre = t.split('+').next().unwrap_or(t);
-        let (core, pre) = match core_pre.split_once('-') {
+        let bad = || VersionError::Invalid(text.into());
+        let trimmed = text.trim();
+        let t = trimmed.strip_prefix('v').unwrap_or(trimmed);
+        let (core_pre, build) = match t.split_once('+') {
+            Some((cp, meta)) => {
+                if meta.contains('+') || meta.is_empty() {
+                    return Err(bad());
+                }
+                if !meta.split('.').all(valid_semver_ident) {
+                    return Err(bad());
+                }
+                (cp, Some(meta.to_string()))
+            }
+            None => (t, None),
+        };
+        let (core, pre_raw) = match core_pre.split_once('-') {
             Some((c, p)) => (c, Some(p)),
             None => (core_pre, None),
         };
-        let release: Vec<u64> = core
-            .split('.')
-            .map(|p| p.parse::<u64>().map_err(|_| VersionError::Invalid(text.into())))
-            .collect::<Result<_, _>>()?;
-        if release.len() != 3 {
-            return Err(VersionError::Invalid(text.into()));
+        let mut release = Vec::with_capacity(3);
+        for part in core.split('.') {
+            release.push(parse_semver_u64(part).ok_or_else(bad)?);
         }
-        let pre = pre
-            .map(|p| {
-                p.split('.')
-                    .map(|i| match i.parse::<u64>() {
-                        Ok(n) => Ident::Num(n),
-                        Err(_) => Ident::Alpha(i.to_string()),
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
+        if release.len() != 3 {
+            return Err(bad());
+        }
+        let pre = match pre_raw {
+            None => Vec::new(),
+            Some(p) => {
+                if p.is_empty() {
+                    return Err(bad());
+                }
+                let mut idents = Vec::new();
+                for ident in p.split('.') {
+                    if !valid_semver_ident(ident) {
+                        return Err(bad());
+                    }
+                    if ident.bytes().all(|b| b.is_ascii_digit()) {
+                        let n = parse_semver_u64(ident).ok_or_else(bad)?;
+                        idents.push(Ident::Num(n));
+                    } else {
+                        idents.push(Ident::Alpha(ident.to_string()));
+                    }
+                }
+                idents
+            }
+        };
         Ok(Version {
             text: text.into(),
             epoch: 0,
             release,
+            build,
             suffix: Suffix::SemVer(pre),
         })
     }
@@ -277,8 +327,235 @@ impl Version {
             text: text.into(),
             epoch,
             release,
+            build: None,
             suffix: Suffix::Pep440 { pre, post, dev, local },
         })
+    }
+
+    /// The `(major, minor, patch)` triple, zero-filling missing components.
+    pub fn core_triple(&self) -> (u64, u64, u64) {
+        (self.comp(0), self.comp(1), self.comp(2))
+    }
+
+    /// Whether this version is a pre-release (SemVer: non-empty pre-release; PEP 440: pre or dev segment).
+    pub fn is_prerelease(&self) -> bool {
+        match &self.suffix {
+            Suffix::SemVer(pre) => !pre.is_empty(),
+            Suffix::Pep440 { pre, dev, .. } => pre.is_some() || dev.is_some(),
+        }
+    }
+
+    /// Whether this version has a PEP 440 post-release segment (always `false` for SemVer).
+    pub fn is_postrelease(&self) -> bool {
+        match &self.suffix {
+            Suffix::SemVer(_) => false,
+            Suffix::Pep440 { post, .. } => post.is_some(),
+        }
+    }
+
+    /// Whether this version has a PEP 440 dev-release segment (always `false` for SemVer).
+    pub fn is_devrelease(&self) -> bool {
+        match &self.suffix {
+            Suffix::SemVer(_) => false,
+            Suffix::Pep440 { dev, .. } => dev.is_some(),
+        }
+    }
+
+    /// Whether this version has a PEP 440 local version label (always `false` for SemVer).
+    pub fn has_local(&self) -> bool {
+        match &self.suffix {
+            Suffix::SemVer(_) => false,
+            Suffix::Pep440 { local, .. } => !local.is_empty(),
+        }
+    }
+
+    /// Return this version stripped of any PEP 440 local label or SemVer build metadata.
+    pub fn public_version(&self) -> Version {
+        let suffix = match &self.suffix {
+            Suffix::SemVer(pre) => Suffix::SemVer(pre.clone()),
+            Suffix::Pep440 { pre, post, dev, .. } => Suffix::Pep440 {
+                pre: *pre,
+                post: *post,
+                dev: *dev,
+                local: Vec::new(),
+            },
+        };
+        let mut v = Version {
+            text: String::new(),
+            epoch: self.epoch,
+            release: self.release.clone(),
+            build: None,
+            suffix,
+        };
+        v.text = v.canonical_string();
+        v
+    }
+
+    /// Whether two versions have equal precedence (`cmp_full == Equal`).
+    pub fn same_precedence(&self, other: &Version) -> bool {
+        self.cmp_full(other) == Ordering::Equal
+    }
+
+    /// For a SemVer pre-release `[a_1, ..., a_k]`, returns its unique immediate successor `[a_1, ..., a_k, 0]`.
+    /// Returns `None` for normal SemVer versions and PEP 440 versions.
+    pub fn semver_prerelease_successor(&self) -> Option<Version> {
+        let Suffix::SemVer(pre) = &self.suffix else {
+            return None;
+        };
+        if pre.is_empty() {
+            return None;
+        }
+        let mut next = pre.clone();
+        next.push(Ident::Num(0));
+        let mut v = Version {
+            text: String::new(),
+            epoch: 0,
+            release: self.release.clone(),
+            build: None,
+            suffix: Suffix::SemVer(next),
+        };
+        v.text = v.canonical_string();
+        Some(v)
+    }
+
+    /// Canonical string representation of this version.
+    pub fn canonical_string(&self) -> String {
+        let mut out = String::new();
+        match &self.suffix {
+            Suffix::SemVer(pre) => {
+                let (m, n, p) = self.core_triple();
+                out.push_str(&format!("{m}.{n}.{p}"));
+                if !pre.is_empty() {
+                    out.push('-');
+                    for (idx, ident) in pre.iter().enumerate() {
+                        if idx > 0 {
+                            out.push('.');
+                        }
+                        match ident {
+                            Ident::Num(n) => out.push_str(&n.to_string()),
+                            Ident::Alpha(s) => out.push_str(s),
+                        }
+                    }
+                }
+                if let Some(b) = &self.build {
+                    out.push('+');
+                    out.push_str(b);
+                }
+            }
+            Suffix::Pep440 { pre, post, dev, local } => {
+                if self.epoch > 0 {
+                    out.push_str(&format!("{}!", self.epoch));
+                }
+                for (idx, seg) in self.release.iter().enumerate() {
+                    if idx > 0 {
+                        out.push('.');
+                    }
+                    out.push_str(&seg.to_string());
+                }
+                if let Some((rank, n)) = pre {
+                    let tag = match rank {
+                        0 => "a",
+                        1 => "b",
+                        _ => "rc",
+                    };
+                    out.push_str(&format!("{tag}{n}"));
+                }
+                if let Some(n) = post {
+                    out.push_str(&format!(".post{n}"));
+                }
+                if let Some(n) = dev {
+                    out.push_str(&format!(".dev{n}"));
+                }
+                if !local.is_empty() {
+                    out.push('+');
+                    for (idx, seg) in local.iter().enumerate() {
+                        if idx > 0 {
+                            out.push('.');
+                        }
+                        match seg {
+                            LocalSeg::Alpha(s) => out.push_str(s),
+                            LocalSeg::Num(n) => out.push_str(&n.to_string()),
+                        }
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    pub(crate) fn is_semver(&self) -> bool {
+        matches!(self.suffix, Suffix::SemVer(_))
+    }
+
+    pub(crate) fn is_pep440(&self) -> bool {
+        matches!(self.suffix, Suffix::Pep440 { .. })
+    }
+
+    pub(crate) fn semver_normal(major: u64, minor: u64, patch: u64) -> Version {
+        let mut v = Version {
+            text: String::new(),
+            epoch: 0,
+            release: vec![major, minor, patch],
+            build: None,
+            suffix: Suffix::SemVer(Vec::new()),
+        };
+        v.text = v.canonical_string();
+        v
+    }
+
+    pub(crate) fn semver_pre_zero(major: u64, minor: u64, patch: u64) -> Version {
+        let mut v = Version {
+            text: String::new(),
+            epoch: 0,
+            release: vec![major, minor, patch],
+            build: None,
+            suffix: Suffix::SemVer(vec![Ident::Num(0)]),
+        };
+        v.text = v.canonical_string();
+        v
+    }
+
+    pub(crate) fn pep440_from_parts(
+        epoch: u64,
+        release: Vec<u64>,
+        pre: Option<(u8, u64)>,
+        post: Option<u64>,
+        dev: Option<u64>,
+    ) -> Version {
+        let mut v = Version {
+            text: String::new(),
+            epoch,
+            release,
+            build: None,
+            suffix: Suffix::Pep440 {
+                pre,
+                post,
+                dev,
+                local: Vec::new(),
+            },
+        };
+        v.text = v.canonical_string();
+        v
+    }
+
+    pub(crate) fn pep440_parts(&self) -> Option<Pep440Parts> {
+        match &self.suffix {
+            Suffix::Pep440 { pre, post, dev, .. } => Some(Pep440Parts {
+                pre: *pre,
+                post: *post,
+                dev: *dev,
+            }),
+            Suffix::SemVer(_) => None,
+        }
+    }
+
+    /// Normalized `(epoch, release_without_trailing_zeros)` key identifying a PEP 440 base_version family.
+    pub(crate) fn base_key(&self) -> (u64, Vec<u64>) {
+        let mut rel = self.release.clone();
+        while rel.last() == Some(&0) {
+            rel.pop();
+        }
+        (self.epoch, rel)
     }
 
     /// Total order (SemVer precedence or PEP 440 ordering).
@@ -501,5 +778,52 @@ mod tests {
             Pre1::AnythingGoes,
         );
         assert_eq!(r, Ok(Bump::Major));
+    }
+
+    #[test]
+    fn strict_semver_validation_and_helpers() {
+        for bad in [
+            "01.2.3",
+            "1.02.3",
+            "1.2.03",
+            "1.0.0+",
+            "1.0.0+a..b",
+            "2.0.0+bad!!",
+            "1.0.0+a+b",
+            "1.0.0-01",
+            "1.0.0-",
+            "1.0.0-a..b",
+            "1.0.0-bad!!",
+            "vv1.0.0",
+            "1.0",
+            "1.0.0.0",
+            "1.0.0-18446744073709551616",
+            "18446744073709551616.0.0",
+        ] {
+            assert!(Version::semver(bad).is_err(), "expected invalid SemVer: {bad:?}");
+        }
+        let a = Version::semver("v1.0.0-01a.0+001.build-2").unwrap();
+        assert_eq!(a.core_triple(), (1, 0, 0));
+        assert!(a.is_prerelease());
+        assert_eq!(a.build.as_deref(), Some("001.build-2"));
+        assert_eq!(a.canonical_string(), "1.0.0-01a.0+001.build-2");
+        assert_eq!(a.public_version().canonical_string(), "1.0.0-01a.0");
+        assert_eq!(
+            a.semver_prerelease_successor().unwrap().canonical_string(),
+            "1.0.0-01a.0.0"
+        );
+
+        let b1 = Version::semver("1.0.0+a").unwrap();
+        let b2 = Version::semver("1.0.0+b").unwrap();
+        assert!(b1.same_precedence(&b2));
+        assert_ne!(b1, b2);
+        assert!(b1.semver_prerelease_successor().is_none());
+
+        let p = Version::pep440("1.4.0.post1.dev2+abc").unwrap();
+        assert!(p.is_prerelease());
+        assert!(p.is_postrelease());
+        assert!(p.is_devrelease());
+        assert!(p.has_local());
+        assert_eq!(p.public_version().canonical_string(), "1.4.0.post1.dev2");
     }
 }

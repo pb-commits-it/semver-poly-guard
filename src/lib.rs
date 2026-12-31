@@ -13,6 +13,7 @@ pub mod gitsrc;
 pub mod isolate;
 pub mod model;
 pub mod python;
+pub mod range;
 pub mod report;
 pub mod ts;
 pub mod ty;

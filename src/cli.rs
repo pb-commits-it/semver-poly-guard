@@ -7,7 +7,7 @@ use clap::{Parser, Subcommand, ValueEnum};
 use crate::engine::{self, CheckOptions, FailOn};
 use crate::report;
 
-/// Output format.
+/// Output format for `check`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
 pub enum Format {
     /// Human-readable text.
@@ -18,6 +18,15 @@ pub enum Format {
     Sarif,
     /// Markdown (pull-request comment).
     Markdown,
+}
+
+/// Output format for utility subcommands (`text` or `json`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub enum SimpleFormat {
+    /// Human-readable text.
+    Text,
+    /// JSON output.
+    Json,
 }
 
 /// Static SemVer checker for Python packages, wheels and TypeScript declarations.
@@ -102,6 +111,22 @@ enum Command {
         /// Output format (`text` or `markdown`).
         #[arg(long, value_enum, default_value_t = Format::Text)]
         format: Format,
+    },
+    /// Parse, match, and intersect SemVer, Cargo, or PEP 440 version ranges.
+    Range {
+        /// Primary range specifier.
+        spec_a: String,
+        /// Optional second range specifier to intersect with `spec_a`.
+        spec_b: Option<String>,
+        /// Version range ecosystem (`semver`, `cargo`, or `pep440`).
+        #[arg(long, value_enum)]
+        ecosystem: crate::range::RangeEcosystem,
+        /// Test whether a concrete version satisfies the range (or intersection).
+        #[arg(long, value_name = "VERSION")]
+        version: Option<String>,
+        /// Output format (`text` or `json`).
+        #[arg(long, value_enum, default_value_t = SimpleFormat::Text)]
+        format: SimpleFormat,
     },
 }
 
@@ -303,6 +328,191 @@ pub fn run() -> i32 {
                 }
             }
             0
+        }
+        Command::Range {
+            spec_a,
+            spec_b,
+            ecosystem,
+            version,
+            format,
+        } => run_range(&spec_a, spec_b.as_deref(), ecosystem, version.as_deref(), format),
+    }
+}
+
+fn run_range(
+    spec_a: &str,
+    spec_b: Option<&str>,
+    ecosystem: crate::range::RangeEcosystem,
+    version: Option<&str>,
+    format: SimpleFormat,
+) -> i32 {
+    let ra = match crate::range::VersionRange::parse(spec_a, ecosystem) {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("semver-poly-guard: error: {}", report::text::clean(&e.to_string()));
+            return 2;
+        }
+    };
+    let rb = match spec_b {
+        Some(sb) => match crate::range::VersionRange::parse(sb, ecosystem) {
+            Ok(r) => Some(r),
+            Err(e) => {
+                eprintln!("semver-poly-guard: error: {}", report::text::clean(&e.to_string()));
+                return 2;
+            }
+        },
+        None => None,
+    };
+    let ver = match version {
+        Some(v) => match ecosystem.parse_version(v) {
+            Ok(pv) => Some(pv),
+            Err(e) => {
+                eprintln!("semver-poly-guard: error: {}", report::text::clean(&e.to_string()));
+                return 2;
+            }
+        },
+        None => None,
+    };
+
+    let mut out = std::io::stdout().lock();
+    match (rb, ver) {
+        (Some(rb), None) => {
+            let inter = match ra.intersect(&rb) {
+                Ok(r) => r,
+                Err(e) => {
+                    eprintln!("semver-poly-guard: error: {}", report::text::clean(&e.to_string()));
+                    return 2;
+                }
+            };
+            let witness = inter.witness().map(|w| w.canonical_string());
+            let intersects = witness.is_some();
+            let a_subset_b = match ra.is_subset_of(&rb) {
+                Ok(b) => b,
+                Err(e) => {
+                    eprintln!("semver-poly-guard: error: {}", report::text::clean(&e.to_string()));
+                    return 2;
+                }
+            };
+            let b_subset_a = match rb.is_subset_of(&ra) {
+                Ok(b) => b,
+                Err(e) => {
+                    eprintln!("semver-poly-guard: error: {}", report::text::clean(&e.to_string()));
+                    return 2;
+                }
+            };
+            match format {
+                SimpleFormat::Json => {
+                    let obj = serde_json::json!({
+                        "ecosystem": ecosystem.as_str(),
+                        "spec_a": spec_a,
+                        "spec_b": spec_b.unwrap_or_default(),
+                        "intersects": intersects,
+                        "witness": witness,
+                        "a_subset_b": a_subset_b,
+                        "b_subset_a": b_subset_a,
+                    });
+                    let _ = writeln!(out, "{}", serde_json::to_string_pretty(&obj).unwrap_or_default());
+                }
+                SimpleFormat::Text => {
+                    let _ = writeln!(
+                        out,
+                        "ecosystem: {}  intersects: {}  witness: {}  a_subset_b: {}  b_subset_a: {}",
+                        ecosystem.as_str(),
+                        intersects,
+                        witness.as_deref().unwrap_or("none"),
+                        a_subset_b,
+                        b_subset_a
+                    );
+                }
+            }
+            if intersects { 0 } else { 1 }
+        }
+        (Some(rb), Some(ver)) => {
+            let inter = match ra.intersect(&rb) {
+                Ok(r) => r,
+                Err(e) => {
+                    eprintln!("semver-poly-guard: error: {}", report::text::clean(&e.to_string()));
+                    return 2;
+                }
+            };
+            let matches = inter.matches(&ver);
+            let witness = inter.witness().map(|w| w.canonical_string());
+            let intersects = witness.is_some();
+            match format {
+                SimpleFormat::Json => {
+                    let obj = serde_json::json!({
+                        "ecosystem": ecosystem.as_str(),
+                        "spec_a": spec_a,
+                        "spec_b": spec_b.unwrap_or_default(),
+                        "version": ver.text,
+                        "matches": matches,
+                        "intersects": intersects,
+                        "witness": witness,
+                    });
+                    let _ = writeln!(out, "{}", serde_json::to_string_pretty(&obj).unwrap_or_default());
+                }
+                SimpleFormat::Text => {
+                    let _ = writeln!(
+                        out,
+                        "ecosystem: {}  version: {}  matches: {}  intersects: {}",
+                        ecosystem.as_str(),
+                        report::text::clean(&ver.text),
+                        matches,
+                        intersects
+                    );
+                }
+            }
+            if matches { 0 } else { 1 }
+        }
+        (None, Some(ver)) => {
+            let matches = ra.matches(&ver);
+            match format {
+                SimpleFormat::Json => {
+                    let obj = serde_json::json!({
+                        "ecosystem": ecosystem.as_str(),
+                        "spec_a": spec_a,
+                        "version": ver.text,
+                        "matches": matches,
+                    });
+                    let _ = writeln!(out, "{}", serde_json::to_string_pretty(&obj).unwrap_or_default());
+                }
+                SimpleFormat::Text => {
+                    let _ = writeln!(
+                        out,
+                        "ecosystem: {}  version: {}  matches: {}",
+                        ecosystem.as_str(),
+                        report::text::clean(&ver.text),
+                        matches
+                    );
+                }
+            }
+            if matches { 0 } else { 1 }
+        }
+        (None, None) => {
+            let witness = ra.witness().map(|w| w.canonical_string());
+            let non_empty = witness.is_some();
+            match format {
+                SimpleFormat::Json => {
+                    let obj = serde_json::json!({
+                        "ecosystem": ecosystem.as_str(),
+                        "spec_a": spec_a,
+                        "non_empty": non_empty,
+                        "intersects": non_empty,
+                        "witness": witness,
+                    });
+                    let _ = writeln!(out, "{}", serde_json::to_string_pretty(&obj).unwrap_or_default());
+                }
+                SimpleFormat::Text => {
+                    let _ = writeln!(
+                        out,
+                        "ecosystem: {}  non_empty: {}  witness: {}",
+                        ecosystem.as_str(),
+                        non_empty,
+                        witness.as_deref().unwrap_or("none")
+                    );
+                }
+            }
+            if non_empty { 0 } else { 1 }
         }
     }
 }
