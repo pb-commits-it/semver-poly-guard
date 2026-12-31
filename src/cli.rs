@@ -128,6 +128,29 @@ enum Command {
         #[arg(long, value_enum, default_value_t = SimpleFormat::Text)]
         format: SimpleFormat,
     },
+    /// Solve a polyglot dependency constraint manifest (SemVer, Cargo, PEP 440) and explain conflicts.
+    Resolve {
+        /// Path to a JSON or TOML dependency graph manifest.
+        manifest: String,
+        /// Output format (`text` or `json`).
+        #[arg(long, value_enum, default_value_t = SimpleFormat::Text)]
+        format: SimpleFormat,
+        /// Override maximum CDCL branching decisions.
+        #[arg(long, value_name = "N")]
+        max_decisions: Option<u64>,
+        /// Override maximum CDCL conflicts.
+        #[arg(long, value_name = "N")]
+        max_conflicts: Option<u64>,
+        /// Skip deletion-based 1-minimal MUS minimization on UNSAT.
+        #[arg(long)]
+        no_minimize: bool,
+        /// Solve in this process instead of a bounded worker (debugging only; no resource limits).
+        #[arg(long)]
+        no_isolate: bool,
+        /// Wall-clock budget for the solver worker, in seconds.
+        #[arg(long, value_name = "SECS", default_value_t = 120)]
+        worker_timeout: u64,
+    },
 }
 
 fn load_config(path: &str) -> Result<crate::config::Config, String> {
@@ -336,6 +359,23 @@ pub fn run() -> i32 {
             version,
             format,
         } => run_range(&spec_a, spec_b.as_deref(), ecosystem, version.as_deref(), format),
+        Command::Resolve {
+            manifest,
+            format,
+            max_decisions,
+            max_conflicts,
+            no_minimize,
+            no_isolate,
+            worker_timeout,
+        } => run_resolve(
+            &manifest,
+            format,
+            max_decisions,
+            max_conflicts,
+            no_minimize,
+            no_isolate,
+            worker_timeout,
+        ),
     }
 }
 
@@ -514,5 +554,125 @@ fn run_range(
             }
             if non_empty { 0 } else { 1 }
         }
+    }
+}
+
+fn run_resolve(
+    manifest: &str,
+    format: SimpleFormat,
+    max_decisions: Option<u64>,
+    max_conflicts: Option<u64>,
+    no_minimize: bool,
+    no_isolate: bool,
+    worker_timeout: u64,
+) -> i32 {
+    if !no_isolate {
+        let mut args: Vec<String> = std::env::args().skip(1).collect();
+        args.push("--no-isolate".into());
+        let budget = crate::isolate::Budget {
+            wall: std::time::Duration::from_secs(worker_timeout.max(1)),
+            ..crate::isolate::Budget::default()
+        };
+        match crate::isolate::run_raw(&args, budget) {
+            Ok((code, stdout, stderr)) => {
+                let _ = std::io::stdout().lock().write_all(&stdout);
+                let _ = std::io::stderr()
+                    .lock()
+                    .write_all(report::text::clean(&stderr).as_bytes());
+                return code;
+            }
+            Err(f) => {
+                let mut out = std::io::stdout().lock();
+                match format {
+                    SimpleFormat::Json => {
+                        let obj = serde_json::json!({
+                            "status": "worker_failed",
+                            "error": f.0,
+                        });
+                        let _ = writeln!(out, "{}", serde_json::to_string_pretty(&obj).unwrap_or_default());
+                    }
+                    SimpleFormat::Text => {
+                        let _ = writeln!(out, "status: worker_failed\nerror: {}", report::text::clean(&f.0));
+                    }
+                }
+                return 3;
+            }
+        }
+    }
+
+    let graph = match crate::solver::Graph::load_file(std::path::Path::new(manifest)) {
+        Ok(g) => g,
+        Err(e) => {
+            eprintln!("semver-poly-guard: error: {}", report::text::clean(&e.to_string()));
+            return 2;
+        }
+    };
+    let mut budget = crate::solver::SolverBudget::default();
+    if let Some(d) = max_decisions {
+        budget.max_decisions = d;
+    }
+    if let Some(c) = max_conflicts {
+        budget.max_conflicts = c;
+    }
+    let opts = crate::solver::SolveOptions {
+        budget,
+        minimize: !no_minimize,
+    };
+    let res = match crate::solver::solve(&graph, opts) {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("semver-poly-guard: error: {}", report::text::clean(&e.to_string()));
+            return 2;
+        }
+    };
+
+    let mut out = std::io::stdout().lock();
+    match format {
+        SimpleFormat::Json => {
+            let _ = writeln!(out, "{}", serde_json::to_string_pretty(&res).unwrap_or_default());
+        }
+        SimpleFormat::Text => match &res {
+            crate::solver::SolveResult::Sat {
+                selected,
+                optimal,
+                stats,
+            } => {
+                let _ = writeln!(
+                    out,
+                    "status: sat  optimal: {optimal}  packages: {}  conflicts: {}  decisions: {}",
+                    selected.len(),
+                    stats.conflicts,
+                    stats.decisions
+                );
+                for (pkg, ver) in selected {
+                    let _ = writeln!(out, "  {} {}", report::text::clean(pkg), report::text::clean(ver));
+                }
+            }
+            crate::solver::SolveResult::Unsat { witness, stats } => {
+                let _ = writeln!(
+                    out,
+                    "status: unsat  minimal: {}  constraints: {}  conflicts: {}",
+                    witness.is_minimal,
+                    witness.constraints.len(),
+                    stats.conflicts
+                );
+                let _ = writeln!(out, "{}", report::text::clean(&witness.explanation));
+            }
+            crate::solver::SolveResult::BudgetExceeded { reason, stats } => {
+                let _ = writeln!(
+                    out,
+                    "status: budget_exceeded  conflicts: {}  decisions: {}\nreason: {}",
+                    stats.conflicts,
+                    stats.decisions,
+                    report::text::clean(reason)
+                );
+            }
+        },
+    }
+
+    match res {
+        crate::solver::SolveResult::Sat { .. } => 0,
+        crate::solver::SolveResult::Unsat { .. } => 1,
+        crate::solver::SolveResult::BudgetExceeded { .. } => 3,
     }
 }

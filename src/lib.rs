@@ -15,6 +15,7 @@ pub mod model;
 pub mod python;
 pub mod range;
 pub mod report;
+pub mod solver;
 pub mod ts;
 pub mod ty;
 pub mod version;
