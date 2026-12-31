@@ -35,6 +35,21 @@ impl FailOn {
             FailOn::Never => false,
         }
     }
+
+    /// Strictness rank (`Review > Semantic > Breaking > Never`).
+    pub fn strictness(self) -> u8 {
+        match self {
+            FailOn::Never => 0,
+            FailOn::Breaking => 1,
+            FailOn::Semantic => 2,
+            FailOn::Review => 3,
+        }
+    }
+
+    /// Return the stricter of two failure thresholds.
+    pub fn stricter(a: FailOn, b: FailOn) -> FailOn {
+        if a.strictness() >= b.strictness() { a } else { b }
+    }
 }
 
 /// Options for one comparison.
@@ -60,6 +75,12 @@ pub struct CheckOptions {
     pub repo: Option<String>,
     /// Reviewed exceptions from the configuration file.
     pub ignores: Vec<crate::config::Ignore>,
+    /// Policy-as-code governance gates.
+    pub policy: crate::config::PolicyConfig,
+    /// Rule severity overrides from the configuration file.
+    pub rule_overrides: Vec<crate::config::RuleOverride>,
+    /// Effective evaluation date (`YYYY-MM-DD`) for expiring waivers (defaults to UTC today).
+    pub as_of: Option<String>,
     /// Out-of-band SHA-256 tamper pin expected for an OLD snapshot input.
     pub expect_old_sha256: Option<String>,
     /// Out-of-band SHA-256 tamper pin expected for a NEW snapshot input.
@@ -79,6 +100,9 @@ impl Default for CheckOptions {
             pre1: Pre1::MinorIsMajor,
             repo: None,
             ignores: Vec::new(),
+            policy: crate::config::PolicyConfig::default(),
+            rule_overrides: Vec::new(),
+            as_of: None,
             expect_old_sha256: None,
             expect_new_sha256: None,
         }
@@ -153,8 +177,81 @@ pub struct Report {
     pub bump_drivers: Vec<String>,
     /// Pre-1.0 policy used.
     pub pre1: Pre1,
+    /// Effective UTC evaluation date (`YYYY-MM-DD`) used for expiring waivers.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub as_of: Option<String>,
     /// Findings removed by reviewed exceptions in the configuration file.
     pub ignored: Vec<Ignored>,
+    /// Policy-as-code gate violations (non-waivable; cause exit code 1).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub policy_violations: Vec<PolicyViolation>,
+    /// Configured `[[ignore]]` entries whose `expires` date passed before `as_of`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub expired_ignores: Vec<ExpiredIgnore>,
+    /// Active `[[ignore]]` entries that matched no finding in this comparison.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unused_ignores: Vec<UnusedIgnore>,
+    /// Severity changes applied by `[[rule_override]]` entries.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub applied_overrides: Vec<AppliedOverride>,
+}
+
+/// A policy-as-code violation (never waivable; causes exit code 1).
+#[derive(Clone, Debug, Serialize)]
+pub struct PolicyViolation {
+    /// Machine-readable policy gate identifier.
+    pub kind: &'static str,
+    /// Human-readable description of the violation.
+    pub message: String,
+}
+
+/// An expired `[[ignore]]` entry recorded during evaluation.
+#[derive(Clone, Debug, Serialize)]
+pub struct ExpiredIgnore {
+    /// Rule id.
+    pub rule: String,
+    /// Symbol or prefix pattern.
+    pub symbol: String,
+    /// Expiration date (`YYYY-MM-DD`).
+    pub expires: String,
+    /// Original reason.
+    pub reason: String,
+}
+
+/// An active `[[ignore]]` entry that matched zero findings.
+#[derive(Clone, Debug, Serialize)]
+pub struct UnusedIgnore {
+    /// Rule id.
+    pub rule: String,
+    /// Symbol or prefix pattern.
+    pub symbol: String,
+    /// Original reason.
+    pub reason: String,
+}
+
+/// A rule severity override applied to a concrete finding.
+#[derive(Clone, Debug, Serialize)]
+pub struct AppliedOverride {
+    /// Rule id.
+    pub rule: &'static str,
+    /// Symbol.
+    pub symbol: String,
+    /// Consumer.
+    pub consumer: Consumer,
+    /// Original severity before the override.
+    pub from: Severity,
+    /// Effective severity after the override.
+    pub to: Severity,
+    /// Direction (`promote` or `demote`).
+    pub mode: crate::config::OverrideMode,
+    /// Reason from `[[rule_override]]`.
+    pub reason: String,
+    /// Expiration date, when present.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expires: Option<String>,
+    /// Tracking ticket, when present.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ticket: Option<String>,
 }
 
 /// A finding suppressed by a configuration exception.
@@ -166,22 +263,203 @@ pub struct Ignored {
     pub symbol: String,
     /// The exception's reason.
     pub reason: String,
+    /// Expiration date from the exception, when present.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expires: Option<String>,
+    /// Tracking ticket from the exception, when present.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ticket: Option<String>,
+    /// Consumer of the suppressed finding.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub consumer: Option<Consumer>,
+    /// Full original finding retained internally for SARIF 2.1.0 `suppressions` emission.
+    #[serde(skip)]
+    pub finding: Option<Finding>,
 }
 
-fn apply_ignores(findings: &mut Vec<Finding>, ignores: &[crate::config::Ignore]) -> Vec<Ignored> {
-    let mut out = Vec::new();
-    findings.retain(|f| match ignores.iter().find(|ig| ig.matches(f)) {
-        Some(ig) => {
-            out.push(Ignored {
+fn severity_rank(s: Severity) -> u8 {
+    match s {
+        Severity::Additive => 0,
+        Severity::Review => 1,
+        Severity::Semantic => 2,
+        Severity::Breaking => 3,
+    }
+}
+
+struct PolicyOutcome {
+    ignored: Vec<Ignored>,
+    policy_violations: Vec<PolicyViolation>,
+    expired_ignores: Vec<ExpiredIgnore>,
+    unused_ignores: Vec<UnusedIgnore>,
+    applied_overrides: Vec<AppliedOverride>,
+}
+
+fn apply_waivers_and_overrides(
+    findings: &mut Vec<Finding>,
+    opts: &CheckOptions,
+    as_of_str: &str,
+    as_of_ymd: (i32, u8, u8),
+) -> PolicyOutcome {
+    let mut policy_violations = Vec::new();
+    let mut expired_ignores = Vec::new();
+    let mut unused_ignores = Vec::new();
+    let mut applied_overrides = Vec::new();
+
+    // 1. Evaluate governance policies on configured `[[ignore]]` entries.
+    let mut ignore_expired_flags = vec![false; opts.ignores.len()];
+    for (idx, ig) in opts.ignores.iter().enumerate() {
+        if opts.policy.deny_wildcard_ignores && ig.is_wildcard() {
+            policy_violations.push(PolicyViolation {
+                kind: "wildcard_ignore",
+                message: format!(
+                    "ignore for {} ({}) uses a wildcard, which is denied by policy.deny_wildcard_ignores",
+                    ig.rule, ig.symbol
+                ),
+            });
+        }
+        if opts.policy.require_expires && ig.expires.is_none() {
+            policy_violations.push(PolicyViolation {
+                kind: "missing_expires",
+                message: format!(
+                    "ignore for {} ({}) omits `expires`, which is required by policy.require_expires",
+                    ig.rule, ig.symbol
+                ),
+            });
+        }
+        if opts.policy.require_ticket && ig.ticket.as_deref().is_none_or(|t| t.trim().is_empty()) {
+            policy_violations.push(PolicyViolation {
+                kind: "missing_ticket",
+                message: format!(
+                    "ignore for {} ({}) omits `ticket`, which is required by policy.require_ticket",
+                    ig.rule, ig.symbol
+                ),
+            });
+        }
+        if ig.is_expired(as_of_ymd) {
+            ignore_expired_flags[idx] = true;
+            let exp = ig.expires.clone().unwrap_or_default();
+            expired_ignores.push(ExpiredIgnore {
+                rule: ig.rule.clone(),
+                symbol: ig.symbol.clone(),
+                expires: exp.clone(),
+                reason: ig.reason.clone(),
+            });
+            if opts.policy.deny_expired_ignores {
+                policy_violations.push(PolicyViolation {
+                    kind: "expired_ignore",
+                    message: format!(
+                        "ignore for {} ({}) expired on {exp} (as of {as_of_str})",
+                        ig.rule, ig.symbol
+                    ),
+                });
+            }
+        }
+    }
+
+    // 2. Evaluate governance on `[[rule_override]]` demotion expirations, then apply active overrides.
+    let mut ov_expired_flags = vec![false; opts.rule_overrides.len()];
+    for (idx, ov) in opts.rule_overrides.iter().enumerate() {
+        if ov.mode == crate::config::OverrideMode::Demote && ov.is_expired(as_of_ymd) {
+            ov_expired_flags[idx] = true;
+            let exp = ov.expires.clone().unwrap_or_default();
+            if opts.policy.deny_expired_ignores {
+                policy_violations.push(PolicyViolation {
+                    kind: "expired_override",
+                    message: format!(
+                        "demotion rule_override for {} expired on {exp} (as of {as_of_str})",
+                        ov.rule
+                    ),
+                });
+            }
+        }
+    }
+
+    for f in findings.iter_mut() {
+        for (idx, ov) in opts.rule_overrides.iter().enumerate() {
+            if ov_expired_flags[idx] || !ov.matches(f) {
+                continue;
+            }
+            let Some(target) = ov.parsed_severity() else {
+                continue;
+            };
+            let should_apply = match ov.mode {
+                crate::config::OverrideMode::Promote => severity_rank(target) > severity_rank(f.severity),
+                crate::config::OverrideMode::Demote => severity_rank(target) < severity_rank(f.severity),
+            };
+            if should_apply {
+                let from = f.severity;
+                f.severity = target;
+                applied_overrides.push(AppliedOverride {
+                    rule: f.rule,
+                    symbol: f.symbol.clone(),
+                    consumer: f.consumer,
+                    from,
+                    to: target,
+                    mode: ov.mode,
+                    reason: ov.reason.clone(),
+                    expires: ov.expires.clone(),
+                    ticket: ov.ticket.clone(),
+                });
+            }
+            break;
+        }
+    }
+
+    // 3. Apply active (non-expired) `[[ignore]]` entries and record unused ones.
+    let mut ignore_matched = vec![false; opts.ignores.len()];
+    let mut ignored = Vec::new();
+    let mut kept = Vec::with_capacity(findings.len());
+    for f in findings.drain(..) {
+        let matched_idx = opts
+            .ignores
+            .iter()
+            .enumerate()
+            .find(|(idx, ig)| !ignore_expired_flags[*idx] && ig.matches(&f))
+            .map(|(idx, _)| idx);
+        if let Some(idx) = matched_idx {
+            ignore_matched[idx] = true;
+            let ig = &opts.ignores[idx];
+            ignored.push(Ignored {
                 rule: f.rule,
                 symbol: f.symbol.clone(),
                 reason: ig.reason.clone(),
+                expires: ig.expires.clone(),
+                ticket: ig.ticket.clone(),
+                consumer: Some(f.consumer),
+                finding: Some(f),
             });
-            false
+        } else {
+            kept.push(f);
         }
-        None => true,
-    });
-    out
+    }
+    *findings = kept;
+
+    for (idx, ig) in opts.ignores.iter().enumerate() {
+        if !ignore_expired_flags[idx] && !ignore_matched[idx] {
+            unused_ignores.push(UnusedIgnore {
+                rule: ig.rule.clone(),
+                symbol: ig.symbol.clone(),
+                reason: ig.reason.clone(),
+            });
+            if opts.policy.deny_unused_ignores {
+                policy_violations.push(PolicyViolation {
+                    kind: "unused_ignore",
+                    message: format!(
+                        "ignore for {} ({}) matched no findings (denied by policy.deny_unused_ignores)",
+                        ig.rule, ig.symbol
+                    ),
+                });
+            }
+        }
+    }
+
+    PolicyOutcome {
+        ignored,
+        policy_violations,
+        expired_ignores,
+        unused_ignores,
+        applied_overrides,
+    }
 }
 
 /// What kind of input a path is.
@@ -657,6 +935,14 @@ fn empty_side(input: &str) -> Side {
 
 /// Compare two inputs.
 pub fn check(old_input: &str, new_input: &str, opts: &CheckOptions) -> Result<Report, CheckError> {
+    let as_of_str = match &opts.as_of {
+        Some(d) => {
+            crate::config::parse_ymd(d).map_err(|e| CheckError::Input(InputError::Invalid(e)))?;
+            d.clone()
+        }
+        None => crate::config::today_utc_ymd(),
+    };
+    let as_of_ymd = crate::config::parse_ymd(&as_of_str).map_err(|e| CheckError::Input(InputError::Invalid(e)))?;
     let old_prep = prepare_side_input(old_input, opts.expect_old_sha256.as_deref(), "--expect-old-sha256")?;
     let new_prep = prepare_side_input(new_input, opts.expect_new_sha256.as_deref(), "--expect-new-sha256")?;
     let (old_res, new_res) = std::thread::scope(|s| {
@@ -731,7 +1017,7 @@ pub fn check(old_input: &str, new_input: &str, opts: &CheckOptions) -> Result<Re
         old_s.iter().find(|(c, _)| *c == Consumer::TsTypes),
         new_s.iter().find(|(c, _)| *c == Consumer::TsTypes),
     ) {
-        return check_ts(old_input, new_input, ots, nts, opts);
+        return check_ts(old_input, new_input, ots, nts, opts, &as_of_str, as_of_ymd);
     }
     if old_s.iter().any(|(c, _)| *c == Consumer::TsTypes) != new_s.iter().any(|(c, _)| *c == Consumer::TsTypes) {
         return Err(CheckError::Input(InputError::Invalid(
@@ -763,7 +1049,7 @@ pub fn check(old_input: &str, new_input: &str, opts: &CheckOptions) -> Result<Re
         .collect();
     findings.retain(|f| !(f.rule == "PY-REMOVED-MODULE" && ext_missing.contains(&f.symbol)));
     findings.extend(wheel_findings);
-    let ignored = apply_ignores(&mut findings, &opts.ignores);
+    let mut policy_outcome = apply_waivers_and_overrides(&mut findings, opts, &as_of_str, as_of_ymd);
     findings.sort_by(|a, b| (a.severity, &a.symbol, a.rule).cmp(&(b.severity, &b.symbol, b.rule)));
     let mut notes = Vec::new();
     for n in &old_rt.notes {
@@ -818,7 +1104,7 @@ pub fn check(old_input: &str, new_input: &str, opts: &CheckOptions) -> Result<Re
         (Some(a), None) => (None, Version::pep440(a).ok()),
         _ => (None, None),
     };
-    let mut r = finish_with_bump(
+    let r = finish_with_policy(
         "python",
         old_side,
         new_side,
@@ -828,21 +1114,25 @@ pub fn check(old_input: &str, new_input: &str, opts: &CheckOptions) -> Result<Re
         opts,
         actual,
         old_parsed.as_ref(),
+        Some(as_of_str),
+        &mut policy_outcome,
     );
-    r.ignored = ignored;
     Ok(r)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn check_ts(
     old_input: &str,
     new_input: &str,
     old: &Surface,
     new: &Surface,
     opts: &CheckOptions,
+    as_of_str: &str,
+    as_of_ymd: (i32, u8, u8),
 ) -> Result<Report, CheckError> {
     let cx = crate::diff::ts::TsCx::new(old, new);
     let mut findings = crate::diff::ts::diff(&cx);
-    let ignored = apply_ignores(&mut findings, &opts.ignores);
+    let mut policy_outcome = apply_waivers_and_overrides(&mut findings, opts, as_of_str, as_of_ymd);
     findings.sort_by(|a, b| (a.severity, &a.symbol, a.rule).cmp(&(b.severity, &b.symbol, b.rule)));
     let mut notes: Vec<String> = old.notes.iter().map(|n| format!("old: {n}")).collect();
     notes.extend(new.notes.iter().map(|n| format!("new: {n}")));
@@ -878,7 +1168,7 @@ fn check_ts(
         (Some(a), None) => (None, Version::semver(a).ok()),
         _ => (None, None),
     };
-    let mut r = finish_with_bump(
+    let r = finish_with_policy(
         "typescript",
         old_side,
         new_side,
@@ -888,8 +1178,9 @@ fn check_ts(
         opts,
         actual,
         old_parsed.as_ref(),
+        Some(as_of_str.to_string()),
+        &mut policy_outcome,
     );
-    r.ignored = ignored;
     Ok(r)
 }
 
@@ -928,11 +1219,20 @@ fn finish(
     notes: Vec<String>,
     opts: &CheckOptions,
 ) -> Report {
-    finish_with_bump(language, old, new, findings, complete, notes, opts, None, None)
+    let mut empty = PolicyOutcome {
+        ignored: Vec::new(),
+        policy_violations: Vec::new(),
+        expired_ignores: Vec::new(),
+        unused_ignores: Vec::new(),
+        applied_overrides: Vec::new(),
+    };
+    finish_with_policy(
+        language, old, new, findings, complete, notes, opts, None, None, None, &mut empty,
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
-fn finish_with_bump(
+fn finish_with_policy(
     language: &'static str,
     old: Side,
     new: Side,
@@ -942,6 +1242,8 @@ fn finish_with_bump(
     opts: &CheckOptions,
     actual: Option<Bump>,
     old_ver: Option<&Version>,
+    as_of: Option<String>,
+    policy_outcome: &mut PolicyOutcome,
 ) -> Report {
     let mut counts = Counts::default();
     for f in &findings {
@@ -952,6 +1254,56 @@ fn finish_with_bump(
             Severity::Additive => counts.additive += 1,
         }
     }
+
+    // Evaluate post-override / post-ignore policy count and completeness gates.
+    if opts.policy.require_complete && !complete {
+        policy_outcome.policy_violations.push(PolicyViolation {
+            kind: "require_complete",
+            message: "analysis is incomplete and policy.require_complete is enabled".to_string(),
+        });
+    }
+    if let Some(max) = opts.policy.max_breaking
+        && counts.breaking > max
+    {
+        policy_outcome.policy_violations.push(PolicyViolation {
+            kind: "max_breaking",
+            message: format!(
+                "{} breaking finding(s) exceed policy.max_breaking ({max})",
+                counts.breaking
+            ),
+        });
+    }
+    if let Some(max) = opts.policy.max_semantic
+        && counts.semantic > max
+    {
+        policy_outcome.policy_violations.push(PolicyViolation {
+            kind: "max_semantic",
+            message: format!(
+                "{} semantic finding(s) exceed policy.max_semantic ({max})",
+                counts.semantic
+            ),
+        });
+    }
+    if let Some(max) = opts.policy.max_review
+        && counts.review > max
+    {
+        policy_outcome.policy_violations.push(PolicyViolation {
+            kind: "max_review",
+            message: format!("{} review finding(s) exceed policy.max_review ({max})", counts.review),
+        });
+    }
+    if let Some(max) = opts.policy.max_ignored
+        && policy_outcome.ignored.len() > max
+    {
+        policy_outcome.policy_violations.push(PolicyViolation {
+            kind: "max_ignored",
+            message: format!(
+                "{} ignored finding(s) exceed policy.max_ignored ({max})",
+                policy_outcome.ignored.len()
+            ),
+        });
+    }
+
     let failing = findings.iter().filter(|f| opts.fail_on.hits(f.severity)).count();
     let required = if failing > 0 {
         Bump::Major
@@ -1009,6 +1361,14 @@ fn finish_with_bump(
                 }
             ),
         ),
+        _ if !policy_outcome.policy_violations.is_empty() => (
+            1,
+            format!(
+                "{} policy violation(s): {}",
+                policy_outcome.policy_violations.len(),
+                policy_outcome.policy_violations[0].message
+            ),
+        ),
         _ if !complete => {
             if opts.allow_incomplete {
                 (
@@ -1032,6 +1392,12 @@ fn finish_with_bump(
     r.actual_bump = actual;
     r.recommended_version = recommended_version;
     r.bump_drivers = bump_drivers;
+    r.as_of = as_of;
+    r.ignored = std::mem::take(&mut policy_outcome.ignored);
+    r.policy_violations = std::mem::take(&mut policy_outcome.policy_violations);
+    r.expired_ignores = std::mem::take(&mut policy_outcome.expired_ignores);
+    r.unused_ignores = std::mem::take(&mut policy_outcome.unused_ignores);
+    r.applied_overrides = std::mem::take(&mut policy_outcome.applied_overrides);
     r
 }
 
@@ -1069,6 +1435,11 @@ fn finish_report(
         recommended_version: None,
         bump_drivers: Vec::new(),
         pre1: opts.pre1,
+        as_of: None,
         ignored: Vec::new(),
+        policy_violations: Vec::new(),
+        expired_ignores: Vec::new(),
+        unused_ignores: Vec::new(),
+        applied_overrides: Vec::new(),
     }
 }

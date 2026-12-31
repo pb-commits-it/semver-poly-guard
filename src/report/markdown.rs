@@ -107,6 +107,12 @@ pub fn render(r: &Report) -> String {
             let _ = writeln!(out, "\n…and {} more (see the JSON or SARIF report).", shown.len() - 200);
         }
     }
+    if !r.policy_violations.is_empty() {
+        let _ = writeln!(out, "\n#### Policy violations ({})\n", r.policy_violations.len());
+        for v in &r.policy_violations {
+            let _ = writeln!(out, "- `{}`: {}", cell(v.kind), cell(&v.message));
+        }
+    }
     if !r.notes.is_empty() {
         let _ = writeln!(out, "\n<details><summary>Notes ({})</summary>\n", r.notes.len());
         for n in r.notes.iter().take(50) {

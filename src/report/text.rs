@@ -159,6 +159,13 @@ pub fn render(r: &Report, o: TextOptions) -> String {
         let joined: Vec<String> = r.bump_drivers.iter().map(|d| clean(d)).collect();
         let _ = writeln!(out, "  drivers  {}", joined.join(", "));
     }
+    if !r.policy_violations.is_empty() {
+        out.push('\n');
+        let _ = writeln!(out, "  {}", p.wrap("1;31", "policy violations"));
+        for v in &r.policy_violations {
+            let _ = writeln!(out, "    - [{}] {}", clean(v.kind), clean(&v.message));
+        }
+    }
     let status = match r.exit_code {
         0 => p.wrap("1;32", "PASS"),
         3 => p.wrap("1;33", "INCOMPLETE"),
