@@ -4,8 +4,8 @@
 //! Measures:
 //! 1. SemVer, Cargo, and PEP 440 range parsing and intersection throughput (1,000 operations).
 //! 2. Chained `degenerate_diamond(D, unsat=true)` CDCL scaling (`D = 8, 16, 24, 32, 48`),
-//!    reporting deterministic work counters (`conflicts`, `decisions`, `propagations`) plus median
-//!    solve time and 1-minimal MUS time.
+//!    reporting deterministic work counters (`conflicts = D + 1` linear, `decisions = D(D + 1) / 2`,
+//!    `propagations`) plus median solve time and 1-minimal MUS time.
 //! 3. API surface snapshot serialisation, SHA-256 verification, and fixture diffing across all
 //!    five built-in fixtures (`py-names`, `py-classes`, `py-typing`, `ts-graph`, `ts-types`).
 

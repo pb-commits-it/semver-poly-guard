@@ -289,6 +289,7 @@ struct Shared {
     memo: RefCell<std::collections::HashMap<(usize, String, String), Tri>>,
     steps: Cell<u64>,
     named_depth: Cell<usize>,
+    truncated_unknown: Cell<bool>,
     comparison_budget: Option<Rc<ComparisonBudget>>,
 }
 
@@ -322,6 +323,12 @@ impl<'a> Checker<'a> {
     /// Number of assignability steps executed by this checker.
     pub fn steps(&self) -> u64 {
         self.shared.steps.get()
+    }
+
+    /// True when this checker encountered a truncated annotation leaf (`<truncated:...>`)
+    /// without an equal counterpart and returned `Tri::Unknown` on that leaf.
+    pub fn used_truncated_unknown(&self) -> bool {
+        self.shared.truncated_unknown.get()
     }
 
     #[inline]
@@ -368,6 +375,14 @@ impl<'a> Checker<'a> {
             (Ty::Any, _) | (_, Ty::Any) => Tri::Yes,
             (_, Ty::Top) => Tri::Yes,
             (Ty::Never, _) => Tri::Yes,
+            (Ty::Opaque(a), _) if a.starts_with("<truncated:") => {
+                self.shared.truncated_unknown.set(true);
+                Tri::Unknown
+            }
+            (_, Ty::Opaque(b)) if b.starts_with("<truncated:") => {
+                self.shared.truncated_unknown.set(true);
+                Tri::Unknown
+            }
             (Ty::Opaque(_), _) | (_, Ty::Opaque(_)) => Tri::Unknown,
             (Ty::Union(items), _) => Tri::all(items.iter().map(|t| self.check(t, sup))),
             (_, Ty::Union(items)) => {

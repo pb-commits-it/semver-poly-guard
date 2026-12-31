@@ -42,10 +42,26 @@ impl<'a> TypeCx<'a> {
         Checker::new(self.new, self.old, Lang::Python).with_budget(self.budget.clone())
     }
 
-    fn record_truncation_if_diff(&self, a: &Ty, b: &Ty) {
-        if a != b && (a.has_truncated() || b.has_truncated()) {
+    /// Check `sub <: sup` from OLD into NEW, marking the comparison incomplete only when the
+    /// checker's `Unknown` answer depended on a truncated annotation leaf without an equal counterpart.
+    fn check_old_into_new(&self, sub: &Ty, sup: &Ty) -> Tri {
+        let c = self.old_into_new();
+        let tri = c.check(sub, sup);
+        if tri == Tri::Unknown && c.used_truncated_unknown() {
             self.truncated_incomplete.set(true);
         }
+        tri
+    }
+
+    /// Check `sub <: sup` from NEW into OLD, marking the comparison incomplete only when the
+    /// checker's `Unknown` answer depended on a truncated annotation leaf without an equal counterpart.
+    fn check_new_into_old(&self, sub: &Ty, sup: &Ty) -> Tri {
+        let c = self.new_into_old();
+        let tri = c.check(sub, sup);
+        if tri == Tri::Unknown && c.used_truncated_unknown() {
+            self.truncated_incomplete.set(true);
+        }
+        tri
     }
 }
 
@@ -104,11 +120,10 @@ fn compare_single(cx: &TypeCx<'_>, display: &str, os: &Signature, ns: &Signature
             continue;
         };
         let Some(nt) = &np.ty else { continue };
-        if ot == nt {
+        if ot == nt && !ot.has_unbounded_truncated() {
             continue;
         }
-        cx.record_truncation_if_diff(ot, nt);
-        let tri = cx.old_into_new().check(ot, nt);
+        let tri = cx.check_old_into_new(ot, nt);
         let witness = match op.kind {
             ParamKind::PosOrKw | ParamKind::KwOnly => format!("{display}({}=<{}>)", op.name, Py(ot)),
             _ => format!("{display}(<{}>)", Py(ot)),
@@ -126,10 +141,9 @@ fn compare_single(cx: &TypeCx<'_>, display: &str, os: &Signature, ns: &Signature
         );
     }
     if let (Some(or), Some(nr)) = (&os.ret, &ns.ret)
-        && or != nr
+        && (or != nr || or.has_unbounded_truncated())
     {
-        cx.record_truncation_if_diff(or, nr);
-        let tri = cx.new_into_old().check(nr, or);
+        let tri = cx.check_new_into_old(nr, or);
         out.push(
             "PY-RETURN-TYPE-WIDENED",
             tri,
@@ -155,10 +169,10 @@ fn arg_types(os: &Signature, call: &CallShape) -> Option<Vec<Ty>> {
     )
 }
 
-/// Does NEW overload `ns` accept a call with these argument types? Returns the selected return type.
-fn accepts(cx: &TypeCx<'_>, ns: &Signature, call: &CallShape, types: &[Ty]) -> Tri {
+/// Does NEW overload `ns` accept a call with these argument types? Returns `(outcome, used_truncated_unknown)`.
+fn accepts(cx: &TypeCx<'_>, ns: &Signature, call: &CallShape, types: &[Ty]) -> (Tri, bool) {
     let Ok(m) = calls::bind_mapping(ns, call) else {
-        return Tri::No;
+        return (Tri::No, false);
     };
     let c = cx.old_into_new();
     let mut r = Tri::Yes;
@@ -166,24 +180,28 @@ fn accepts(cx: &TypeCx<'_>, ns: &Signature, call: &CallShape, types: &[Ty]) -> T
         let Some(pt) = ns.params.get(pi).and_then(|p| p.ty.as_ref()) else {
             continue;
         };
-        cx.record_truncation_if_diff(arg, pt);
         r = match (r, c.check(arg, pt)) {
-            (_, Tri::No) => return Tri::No,
+            (_, Tri::No) => return (Tri::No, false),
             (Tri::Yes, Tri::Yes) => Tri::Yes,
             _ => Tri::Unknown,
         };
     }
-    r
+    (r, r == Tri::Unknown && c.used_truncated_unknown())
 }
 
 /// Overload evaluation: first overload whose parameters accept every argument; if none, union arguments are expanded
-/// (Python typing spec) and every expansion must be accepted. Returns the outcome and the selected return types.
-fn select(cx: &TypeCx<'_>, new: &[Signature], call: &CallShape, types: &[Ty]) -> (Tri, Vec<Option<Ty>>) {
+/// (Python typing spec) and every expansion must be accepted. Returns `(outcome, return_types, used_truncated_unknown)`.
+fn select(cx: &TypeCx<'_>, new: &[Signature], call: &CallShape, types: &[Ty]) -> (Tri, Vec<Option<Ty>>, bool) {
     let mut unknown = false;
+    let mut trunc_unknown = false;
     for ns in new {
-        match accepts(cx, ns, call, types) {
-            Tri::Yes => return (Tri::Yes, vec![ns.ret.clone()]),
-            Tri::Unknown => unknown = true,
+        let (t, tu) = accepts(cx, ns, call, types);
+        match t {
+            Tri::Yes => return (Tri::Yes, vec![ns.ret.clone()], false),
+            Tri::Unknown => {
+                unknown = true;
+                trunc_unknown |= tu;
+            }
             Tri::No => {}
         }
     }
@@ -200,36 +218,55 @@ fn select(cx: &TypeCx<'_>, new: &[Signature], call: &CallShape, types: &[Ty]) ->
                 }
             }
             if next.len() > 64 {
-                return (Tri::Unknown, Vec::new());
+                return (Tri::Unknown, Vec::new(), trunc_unknown);
             }
             combos = next;
         }
     }
     if combos.len() <= 1 {
-        return (if unknown { Tri::Unknown } else { Tri::No }, Vec::new());
+        return (
+            if unknown { Tri::Unknown } else { Tri::No },
+            Vec::new(),
+            unknown && trunc_unknown,
+        );
     }
     let mut rets = Vec::new();
     let mut overall = Tri::Yes;
+    let mut combo_trunc = false;
     for c in &combos {
         let mut found = Tri::No;
+        let mut found_trunc = false;
         for ns in new {
-            match accepts(cx, ns, call, c) {
+            let (t, tu) = accepts(cx, ns, call, c);
+            match t {
                 Tri::Yes => {
                     found = Tri::Yes;
                     rets.push(ns.ret.clone());
                     break;
                 }
-                Tri::Unknown => found = Tri::Unknown,
+                Tri::Unknown => {
+                    found = Tri::Unknown;
+                    found_trunc |= tu;
+                }
                 Tri::No => {}
             }
         }
         overall = match (overall, found) {
-            (_, Tri::No) => return (if unknown { Tri::Unknown } else { Tri::No }, Vec::new()),
+            (_, Tri::No) => {
+                return (
+                    if unknown { Tri::Unknown } else { Tri::No },
+                    Vec::new(),
+                    unknown && trunc_unknown,
+                );
+            }
             (Tri::Yes, Tri::Yes) => Tri::Yes,
-            _ => Tri::Unknown,
+            _ => {
+                combo_trunc |= found_trunc;
+                Tri::Unknown
+            }
         };
     }
-    (overall, rets)
+    (overall, rets, overall == Tri::Unknown && (trunc_unknown || combo_trunc))
 }
 
 /// Typed comparison of a callable on the typing surface.
@@ -267,16 +304,19 @@ pub fn compare_callable(
             old: cx.old,
             new: cx.old,
             budget: cx.budget.clone(),
-            truncated_incomplete: cx.truncated_incomplete.clone(),
+            truncated_incomplete: Rc::new(Cell::new(false)),
         };
         for call in calls::extreme_shapes(os) {
             let Some(types) = arg_types(os, &call) else { continue };
             // The call must select this overload in OLD too; otherwise an earlier overload owns it.
-            let (otri, orets) = select(&old_cx, &old.sigs, &call, &types);
+            let (otri, orets, _) = select(&old_cx, &old.sigs, &call, &types);
             if otri == Tri::Yes && orets.first().cloned().flatten() != os.ret {
                 continue;
             }
-            let (tri, rets) = select(cx, &new.sigs, &call, &types);
+            let (tri, rets, trunc_unknown) = select(cx, &new.sigs, &call, &types);
+            if tri == Tri::Unknown && trunc_unknown {
+                cx.truncated_incomplete.set(true);
+            }
             let w = call.render(display, &names);
             match tri {
                 Tri::Yes => {
@@ -284,9 +324,8 @@ pub fn compare_callable(
                         let rets: Vec<Ty> = rets.into_iter().flatten().collect();
                         if !rets.is_empty() {
                             let got = Ty::union(rets);
-                            if &got != or {
-                                cx.record_truncation_if_diff(&got, or);
-                                let t = cx.new_into_old().check(&got, or);
+                            if &got != or || got.has_unbounded_truncated() {
+                                let t = cx.check_new_into_old(&got, or);
                                 out.push(
                                     "PY-RETURN-TYPE-WIDENED",
                                     t,
@@ -340,11 +379,10 @@ pub fn compare_attribute(
         new: locs.1,
         findings: Vec::new(),
     };
-    if ot == nt {
+    if ot == nt && !ot.has_unbounded_truncated() {
         return out.findings;
     }
-    cx.record_truncation_if_diff(ot, nt);
-    let read = cx.new_into_old().check(nt, ot);
+    let read = cx.check_new_into_old(nt, ot);
     if read != Tri::Yes {
         out.push(
             "PY-ATTR-TYPE-CHANGED",
@@ -355,7 +393,7 @@ pub fn compare_attribute(
         return out.findings;
     }
     if !readonly {
-        let write = cx.old_into_new().check(ot, nt);
+        let write = cx.check_old_into_new(ot, nt);
         out.push(
             "PY-ATTR-TYPE-CHANGED",
             write,

@@ -130,7 +130,9 @@ writes a schema-v1 JSON snapshot containing a canonical FIPS 180-4 `sha256` dige
 
 - **Accidental corruption vs. tampering:** the embedded `sha256` field is unkeyed and stored in the same file, so it
   detects accidental corruption, truncation, or uncoordinated edits, but does not by itself prevent an adversary with
-  write access to the snapshot file from editing `surfaces` and recomputing `sha256`.
+  write access to the snapshot file from editing `surfaces` and recomputing `sha256`. The informational `tool` field
+  is intentionally excluded from the digest for forward compatibility across tool versions, so edits to `tool` alone
+  are not detected and never affect comparison semantics.
 - **Out-of-band tamper pinning:** in CI, bind the baseline digest outside the snapshot file via
   `snapshot:<PATH>#sha256=<64-hex>` or `--expect-old-sha256 <HEX>` / `--expect-new-sha256 <HEX>`. Duplicate JSON keys,
   mismatched metadata, and mismatched `--package` extraction filters are rejected with exit `2`.
@@ -140,7 +142,10 @@ writes a schema-v1 JSON snapshot containing a canonical FIPS 180-4 `sha256` dige
 - `semver-poly-guard range` implements separated `semver` (node-semver: bare `1.2.3` is exact, `||` OR, whitespace AND,
   hyphens), `cargo` (bare `1.2.3` is caret, comma AND), and `pep440` (PEP 440 / `packaging` 25.0 semantics including
   whole-`base_version` exclusions on `<`/`>`, `!=` pre-release exclusion, local labels, `~=`, `.*`, `===`, and dense
-  witness synthesis such as `>1.0` ∩ `<1.0.0.1` -> `1.0.0.0.1`), bounded by anti-DoS byte, clause, and interval caps.
+  witness synthesis such as `>1.0` ∩ `<1.0.0.1` -> `1.0.0.0.1`; prefix wildcards on pre/post releases such as
+  `==1.0rc1.*` and `==1.0.post1.*` are accepted per the PEP 440 specification text while `dev` and local wildcards are
+  rejected, whereas `packaging` 25.0 rejects pre/post wildcards as well), bounded by anti-DoS byte, clause, and
+  interval caps.
 - `semver-poly-guard resolve` runs inside the bounded worker (`RLIMIT_CPU`, `RLIMIT_AS`, wall-clock deadline, process
   group kill). It grounds mixed `semver`/`cargo`/`pep440` manifests linearly with auxiliary range literals (one ternary
   clause per incompatibility), computes a heuristic-independent lexicographic-max assignment derived from fixed choices
@@ -247,11 +252,15 @@ a bounded incomplete or budget-exceeded result, never a hang or a crash of the c
 </picture>
 
 Generated offline from `cargo run --release --example solver_bench -- --json` and `scripts/render_v02_plates.py` on an
-x86_64 Linux host (16 logical CPUs, median of 5 runs after warm-up).
+x86_64 Linux host (16 logical CPUs, median of 5 runs after warm-up). On `degenerate_diamond(D, unsat=true)`, CDCL
+conflicts scale linearly (`D + 1`) and branching decisions scale as `D(D + 1) / 2`. For TypeScript assignability
+headroom under the v0.2.0 step budgets (`50,000` per check / `1,000,000` total), a synthetic 500-export generic package
+with 25 breaking changes consumed `2,275 / 1,000,000` steps (`0.23%`, `complete: true`).
 
-## Results
+## Results (measured on v0.1.0)
 
-All numbers below come from `scripts/backtest.py` on the release build, with five runs per pair. The host was an AMD
+All corpus numbers below come from `scripts/backtest.py` run on the **v0.1.0** release build (the online PyPI/npm
+corpus backtest has not yet been re-run on v0.2.0), with five runs per pair. The host was an AMD
 Ryzen 7 9700X (16 logical CPUs) shared with other work; the 1-minute load average was 15 to 19 and the NVMe drive was at 75 to 80 °C, sampled before and after each
 set.
 [corpus/results](corpus/results) has the JSON files with every case, finding and timing.

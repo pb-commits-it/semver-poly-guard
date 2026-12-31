@@ -65,11 +65,12 @@ are compared only when identical, otherwise `unknown`.
 TypeScript generic expansion is bounded before allocation (`MAX_NAMED_DEPTH = 32`, `MAX_TYPE_ARG_NODES = 1,024`,
 `MAX_EXPAND_NODES = 4,096`, `PER_CHECK_STEP_BUDGET = 50,000`) and shares a whole-comparison assignability budget
 (`DEFAULT_MAX_TOTAL_ASSIGN_STEPS = 1,000,000`); exhausting the whole-comparison budget keeps every finding already
-discovered, reports remaining checks as `review`, and marks the report incomplete. Python alias lowering detects
-recursive alias re-entry as a nominal `Ty::Named` reference and bounds per-annotation lowering (`depth <= 24`,
-`MAX_LOWER_NODES = 4,096`) with FIPS 180-4 SHA-256 content-fingerprinted truncation markers: identical truncated
-fingerprints compare equal with zero findings and no incompleteness, while differing or one-sided truncations go
-through the assignability checker (`review` at worst) and mark the report incomplete at diff time.
+discovered, reports remaining checks as `review`, and marks the report incomplete. Python alias lowering detects recursive alias re-entry as a nominal `Ty::Named` reference and bounds per-annotation
+lowering (`depth <= 24`, `MAX_LOWER_NODES = 4,096`) independently of other declarations in the package, using linear
+Tarjan SCC memoised FIPS 180-4 SHA-256 content-fingerprinted truncation markers: identical truncated fingerprints
+compare equal with zero findings and no incompleteness (including benign changes alongside an identical truncated
+component), while an assignability check whose `unknown` result depended on a truncated leaf without an equal
+counterpart reports `review` and marks the report incomplete at diff time.
 
 ## Versions, ranges, policy governance, and exit codes
 
@@ -82,8 +83,9 @@ Minimal monotonic next-version recommendations (`recommended_version`) never dow
 `1.0.0` from `0.x`.
 
 Version range operations (`semver-poly-guard range`) separate `semver` (node-semver), `cargo`, and `pep440`
-(`packaging` 25.0 conformance, including whole-`base_version` exclusions on `<`/`>` and `!=` pre-release exclusion),
-with anti-DoS byte/clause/interval caps. Polyglot dependency resolution (`semver-poly-guard resolve`) runs inside the
+(`packaging` 25.0 conformance, including whole-`base_version` exclusions on `<`/`>` and `!=` pre-release exclusion;
+prefix wildcards on pre-release and post-release specifiers such as `==1.0rc1.*` and `==1.0.post1.*` are accepted per
+the PEP 440 specification text while `dev` and local wildcards are rejected), with anti-DoS byte/clause/interval caps. Polyglot dependency resolution (`semver-poly-guard resolve`) runs inside the
 bounded worker, produces heuristic-independent lexicographic-max SAT assignments derived from fixed choices (forcing
 unreached packages inactive), and extracts sound selector-literal 1-minimal UNSAT cores (MUS) on conflicts.
 
@@ -113,8 +115,9 @@ analysed; the report's `complete` field and notes say so.
 
 Inputs: a directory, a `.whl`, a `.tar.gz`/`.tgz` (sdist or npm package), a directory of a release's artifacts, an
 integrity-checked `.spg.json` API surface snapshot (`snapshot:<PATH>[#sha256=<64-hex>]`, capped at 32 MiB with duplicate
-JSON key rejection; embedded `sha256` catches accidental corruption while out-of-band `#sha256=` or
-`--expect-old-sha256` / `--expect-new-sha256` provides CI tamper rejection), or `git:<rev>[:<subdir>]` (read with `git`
+JSON key rejection; embedded `sha256` catches accidental corruption — intentionally excluding the informational `tool`
+field for cross-version forward compatibility — while out-of-band `#sha256=` or `--expect-old-sha256` /
+`--expect-new-sha256` provides CI tamper rejection), or `git:<rev>[:<subdir>]` (read with `git`
 plumbing, an empty environment, no system or global configuration, hooks and fsmonitor disabled, every transport
 forbidden). A tree with a root `package.json` and declaration files and no Python packaging metadata (`pyproject.toml`,
 `setup.py`, `setup.cfg`, `PKG-INFO`, `*.dist-info/METADATA`) is a TypeScript package; Python files in it are not

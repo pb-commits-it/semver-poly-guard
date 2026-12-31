@@ -279,6 +279,9 @@ struct Namespace {
     open: bool,
 }
 
+type AliasCacheKey = (String, Vec<String>, usize);
+type AliasCacheVal = (Ty, usize);
+
 /// The extraction context for one tree and mode.
 struct Ctx<'t> {
     tree: &'t Tree,
@@ -293,7 +296,7 @@ struct Ctx<'t> {
     class_in_progress: RefCell<BTreeSet<String>>,
     synthesized: RefCell<BTreeSet<String>>,
     alias_in_progress: RefCell<BTreeSet<String>>,
-    alias_cache: RefCell<BTreeMap<(String, Vec<String>), Ty>>,
+    alias_cache: RefCell<BTreeMap<AliasCacheKey, AliasCacheVal>>,
     alias_fingerprints: RefCell<BTreeMap<(String, Vec<String>), String>>,
 }
 

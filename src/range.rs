@@ -1266,9 +1266,16 @@ impl PepClause {
     }
 
     fn witness(&self) -> Option<Version> {
+        self.witness_matching(&|_| true, 0)
+    }
+
+    fn witness_matching<F: Fn(&Version) -> bool>(&self, pred: &F, extra_excl: usize) -> Option<Version> {
         if self.empty {
             return None;
         }
+        let accept = |v: &Version| -> bool { self.matches(v) && pred(v) };
+        let try_v = |v: Version| -> Option<Version> { accept(&v).then_some(v) };
+
         // 1. Arbitrary string equality `===` fixes the exact string.
         if !self.arbitrary_eq.is_empty() {
             let first = &self.arbitrary_eq[0];
@@ -1276,11 +1283,11 @@ impl PepClause {
                 return None;
             }
             let v = Version::pep440(first).ok()?;
-            return self.matches(&v).then_some(v);
+            return try_v(v);
         }
         // 2. Exact local pin `==V+local` fixes the exact version.
         if let Some(req) = &self.required_local {
-            return self.matches(req).then_some(req.clone());
+            return try_v(req.clone());
         }
 
         // 3. Narrow prefix_includes for quick impossibility detection & prefix anchoring.
@@ -1322,7 +1329,8 @@ impl PepClause {
             }
         }
 
-        let total_excl = self.excluded_public.len() + self.excluded_exact.len() + self.prefix_excludes.len();
+        let total_excl =
+            self.excluded_public.len() + self.excluded_exact.len() + self.prefix_excludes.len() + extra_excl;
         let step_cap = (total_excl as u64).saturating_add(4);
 
         // 4. If a pre/post prefix was given (e.g., `==1.0a1.*` or `==1.0.post1.*`), probe its neighborhood.
@@ -1330,32 +1338,40 @@ impl PepClause {
             let ep = fixed_epoch.unwrap_or(0);
             if let Some(post_n) = post {
                 let c = Version::pep440_from_parts(ep, rel.clone(), pre, Some(post_n), None);
-                if self.matches(&c) {
+                if accept(&c) {
                     return Some(c);
                 }
                 if self.allows_prereleases {
                     for d in 0..=step_cap {
                         let c = Version::pep440_from_parts(ep, rel.clone(), pre, Some(post_n), Some(d));
-                        if self.matches(&c) {
+                        if accept(&c) {
                             return Some(c);
                         }
                     }
                 }
             } else {
                 let c = Version::pep440_from_parts(ep, rel.clone(), pre, None, None);
-                if self.matches(&c) {
+                if accept(&c) {
                     return Some(c);
                 }
                 for po in 0..=step_cap {
                     let c = Version::pep440_from_parts(ep, rel.clone(), pre, Some(po), None);
-                    if self.matches(&c) {
+                    if accept(&c) {
                         return Some(c);
+                    }
+                    if self.allows_prereleases {
+                        for d in 0..=step_cap {
+                            let cd = Version::pep440_from_parts(ep, rel.clone(), pre, Some(po), Some(d));
+                            if accept(&cd) {
+                                return Some(cd);
+                            }
+                        }
                     }
                 }
                 if self.allows_prereleases {
                     for d in 0..=step_cap {
                         let c = Version::pep440_from_parts(ep, rel.clone(), pre, None, Some(d));
-                        if self.matches(&c) {
+                        if accept(&c) {
                             return Some(c);
                         }
                     }
@@ -1383,15 +1399,12 @@ impl PepClause {
             }
         }
 
-        // Helper closure to test a candidate and return immediately if it matches.
-        let try_v = |v: Version| -> Option<Version> { self.matches(&v).then_some(v) };
-
         // 5. Probe direct boundary endpoints and pre/post/dev neighbors around lower & upper bounds.
         if let Some(lo) = self.lower.version() {
             if let Some(w) = try_v(lo.public_version()) {
                 return Some(w);
             }
-            if let Some(w) = self.probe_same_release_neighbors(lo, step_cap) {
+            if let Some(w) = self.probe_same_release_neighbors_matching(lo, step_cap, pred) {
                 return Some(w);
             }
         }
@@ -1399,12 +1412,12 @@ impl PepClause {
             if let Some(w) = try_v(hi.public_version()) {
                 return Some(w);
             }
-            if let Some(w) = self.probe_same_release_neighbors(hi, step_cap) {
+            if let Some(w) = self.probe_same_release_neighbors_matching(hi, step_cap, pred) {
                 return Some(w);
             }
         }
 
-        // 6. Probe prefix base release (if any) and simple release anchors.
+        // 6. Probe prefix base release (if any) and simple release anchors across candidate epochs.
         let mut candidate_epochs: Vec<u64> = Vec::new();
         if let Some(fe) = fixed_epoch {
             candidate_epochs.push(fe);
@@ -1415,15 +1428,30 @@ impl PepClause {
             {
                 candidate_epochs.push(mx);
             }
-            if let Some(next_ep) = min_epoch.checked_add(1)
-                && max_epoch.is_none_or(|mx| next_ep <= mx)
-            {
-                candidate_epochs.push(next_ep);
+            for delta in 1..=step_cap.min(4) {
+                if let Some(next_ep) = min_epoch.checked_add(delta)
+                    && max_epoch.is_none_or(|mx| next_ep <= mx)
+                    && !candidate_epochs.contains(&next_ep)
+                {
+                    candidate_epochs.push(next_ep);
+                }
             }
             if !candidate_epochs.contains(&0) && min_epoch == 0 {
                 candidate_epochs.push(0);
             }
         }
+
+        let try_final = |ep: u64, rel: Vec<u64>| -> Option<Version> {
+            let v = Version::pep440_from_parts(ep, rel, None, None, None);
+            accept(&v).then_some(v)
+        };
+        let try_release = |ep: u64, rel: Vec<u64>| -> Option<Version> {
+            let v = Version::pep440_from_parts(ep, rel, None, None, None);
+            if accept(&v) {
+                return Some(v);
+            }
+            self.probe_same_release_neighbors_matching(&v, step_cap, pred)
+        };
 
         for &ep in &candidate_epochs {
             // Effective release interval [lo_rel, hi_rel] within epoch `ep`.
@@ -1465,19 +1493,15 @@ impl PepClause {
             };
 
             // 6a. Try `eff_lo` itself (and its post/pre/dev neighbors).
-            if let Some(ref a) = eff_lo {
-                let v = Version::pep440_from_parts(ep, a.clone(), None, None, None);
-                if let Some(w) = try_v(v.clone()) {
-                    return Some(w);
-                }
-                if let Some(w) = self.probe_same_release_neighbors(&v, step_cap) {
-                    return Some(w);
-                }
+            if let Some(ref a) = eff_lo
+                && let Some(w) = try_release(ep, a.clone())
+            {
+                return Some(w);
             }
 
             // 6b. Both lower and upper release bounds exist on epoch `ep`: dense segment synthesis!
             if let (Some(a), Some(b)) = (&eff_lo, &eff_hi) {
-                if let Some(w) = self.probe_between_releases(ep, a, b, step_cap) {
+                if let Some(w) = self.probe_between_releases_matching(ep, a, b, step_cap, pred) {
                     return Some(w);
                 }
                 continue;
@@ -1486,20 +1510,16 @@ impl PepClause {
             // 6c. Only upper release bound exists (lower unbounded on this epoch): probe below `b`.
             if let (None, Some(b)) = (&eff_lo, &eff_hi) {
                 let zero = vec![0u64; b.len().max(1)];
-                let v0 = Version::pep440_from_parts(ep, vec![0], None, None, None);
-                if let Some(w) = try_v(v0.clone()) {
+                if let Some(w) = try_release(ep, vec![0]) {
                     return Some(w);
                 }
-                if let Some(w) = self.probe_same_release_neighbors(&v0, step_cap) {
-                    return Some(w);
-                }
-                if let Some(w) = self.probe_between_releases(ep, &zero, b, step_cap) {
+                if let Some(w) = self.probe_between_releases_matching(ep, &zero, b, step_cap, pred) {
                     return Some(w);
                 }
                 continue;
             }
 
-            // 6d. Unbounded above (with optional lower `a`): step upward from `a` or `0.0.0`.
+            // 6d. Unbounded above (with optional lower `a`): prefer clean final releases first, then neighbors.
             let base = eff_lo.unwrap_or_else(|| vec![0, 0, 0]);
             for k in 0..=step_cap {
                 if let Some(last) = base.last().and_then(|x| x.checked_add(k)) {
@@ -1507,8 +1527,7 @@ impl PepClause {
                     if let Some(slot) = r.last_mut() {
                         *slot = last;
                     }
-                    let v = Version::pep440_from_parts(ep, r, None, None, None);
-                    if let Some(w) = try_v(v) {
+                    if let Some(w) = try_final(ep, r) {
                         return Some(w);
                     }
                 }
@@ -1519,19 +1538,43 @@ impl PepClause {
                 r.push(0);
             }
             for k in 1..=step_cap {
-                if let Some(m) = r[0].checked_add(k) {
-                    let cand = Version::pep440_from_parts(ep, vec![m, 0, 0], None, None, None);
-                    if let Some(w) = try_v(cand) {
-                        return Some(w);
-                    }
+                if let Some(m) = r[0].checked_add(k)
+                    && let Some(w) = try_final(ep, vec![m, 0, 0])
+                {
+                    return Some(w);
                 }
             }
             // And stepping at deeper positions if `prefix_includes` locks the top segments.
             for k in 1..=step_cap {
                 let mut ext = base.clone();
                 ext.push(k);
-                let cand = Version::pep440_from_parts(ep, ext, None, None, None);
-                if let Some(w) = try_v(cand) {
+                if let Some(w) = try_final(ep, ext) {
+                    return Some(w);
+                }
+            }
+            // Second pass: probe pre/post/dev neighbors on stepped releases (e.g. when `pred` selects prereleases).
+            for k in 0..=step_cap {
+                if let Some(last) = base.last().and_then(|x| x.checked_add(k)) {
+                    let mut rr = base.clone();
+                    if let Some(slot) = rr.last_mut() {
+                        *slot = last;
+                    }
+                    if let Some(w) = try_release(ep, rr) {
+                        return Some(w);
+                    }
+                }
+            }
+            for k in 1..=step_cap {
+                if let Some(m) = r[0].checked_add(k)
+                    && let Some(w) = try_release(ep, vec![m, 0, 0])
+                {
+                    return Some(w);
+                }
+            }
+            for k in 1..=step_cap {
+                let mut ext = base.clone();
+                ext.push(k);
+                if let Some(w) = try_release(ep, ext) {
                     return Some(w);
                 }
             }
@@ -1540,45 +1583,111 @@ impl PepClause {
         None
     }
 
-    fn probe_same_release_neighbors(&self, anchor: &Version, step_cap: u64) -> Option<Version> {
+    fn probe_same_release_neighbors_matching<F: Fn(&Version) -> bool>(
+        &self,
+        anchor: &Version,
+        step_cap: u64,
+        pred: &F,
+    ) -> Option<Version> {
         let ep = anchor.epoch;
         let rel = &anchor.release;
         let Pep440Parts { pre, post, dev } = anchor.pep440_parts()?;
+        let accept = |v: &Version| -> bool { self.matches(v) && pred(v) };
 
         // 1. Final release of the same release tuple.
         let fin = Version::pep440_from_parts(ep, rel.clone(), None, None, None);
-        if self.matches(&fin) {
+        if accept(&fin) {
             return Some(fin);
         }
 
         // 2. Post-releases (and post-dev if prereleases allowed).
         let start_post = post.unwrap_or(0);
+        let post_dev_start = if pre.is_none() && post.is_some() {
+            dev.unwrap_or(0)
+        } else {
+            0
+        };
         for d_post in 0..=step_cap {
             if let Some(p) = start_post.checked_add(d_post) {
                 let c = Version::pep440_from_parts(ep, rel.clone(), None, Some(p), None);
-                if self.matches(&c) {
+                if accept(&c) {
                     return Some(c);
                 }
                 if self.allows_prereleases {
                     for d in 0..=step_cap {
                         let cd = Version::pep440_from_parts(ep, rel.clone(), None, Some(p), Some(d));
-                        if self.matches(&cd) {
+                        if accept(&cd) {
+                            return Some(cd);
+                        }
+                        if let Some(dn) = post_dev_start.checked_add(d) {
+                            let cd2 = Version::pep440_from_parts(ep, rel.clone(), None, Some(p), Some(dn));
+                            if accept(&cd2) {
+                                return Some(cd2);
+                            }
+                        }
+                        if let Some(dn) = post_dev_start.checked_sub(d) {
+                            let cd3 = Version::pep440_from_parts(ep, rel.clone(), None, Some(p), Some(dn));
+                            if accept(&cd3) {
+                                return Some(cd3);
+                            }
+                        }
+                    }
+                }
+            }
+            if d_post > 0
+                && let Some(p) = start_post.checked_sub(d_post)
+            {
+                let c = Version::pep440_from_parts(ep, rel.clone(), None, Some(p), None);
+                if accept(&c) {
+                    return Some(c);
+                }
+                if self.allows_prereleases {
+                    for d in 0..=step_cap {
+                        let cd = Version::pep440_from_parts(ep, rel.clone(), None, Some(p), Some(d));
+                        if accept(&cd) {
                             return Some(cd);
                         }
                     }
                 }
             }
         }
-        // Also try post0..start_post when `anchor` is an upper bound like `<1.0.post2`.
+        // Also try post0..start_post when `anchor` is an upper bound like `<1.0.post20`.
         for p in 0..start_post.min(step_cap) {
             let c = Version::pep440_from_parts(ep, rel.clone(), None, Some(p), None);
-            if self.matches(&c) {
+            if accept(&c) {
                 return Some(c);
+            }
+            if self.allows_prereleases {
+                let cd = Version::pep440_from_parts(ep, rel.clone(), None, Some(p), Some(0));
+                if accept(&cd) {
+                    return Some(cd);
+                }
             }
         }
 
         // 3. Pre/dev neighbors when prereleases are allowed.
         if self.allows_prereleases {
+            // Direct local perturbations around anchor's exact `(pre, post, dev)` (e.g. `1.1rc1.dev0` -> `1.1rc1.dev1`, `1.1rc1`).
+            if let Some(d0) = dev {
+                let no_dev = Version::pep440_from_parts(ep, rel.clone(), pre, post, None);
+                if accept(&no_dev) {
+                    return Some(no_dev);
+                }
+                for delta in 1..=step_cap {
+                    if let Some(d_hi) = d0.checked_add(delta) {
+                        let c = Version::pep440_from_parts(ep, rel.clone(), pre, post, Some(d_hi));
+                        if accept(&c) {
+                            return Some(c);
+                        }
+                    }
+                    if let Some(d_lo) = d0.checked_sub(delta) {
+                        let c = Version::pep440_from_parts(ep, rel.clone(), pre, post, Some(d_lo));
+                        if accept(&c) {
+                            return Some(c);
+                        }
+                    }
+                }
+            }
             // dev-only releases
             let dev_start = if pre.is_none() && post.is_none() {
                 dev.unwrap_or(0)
@@ -1588,52 +1697,83 @@ impl PepClause {
             for d in 0..=step_cap {
                 if let Some(dn) = dev_start.checked_add(d) {
                     let c = Version::pep440_from_parts(ep, rel.clone(), None, None, Some(dn));
-                    if self.matches(&c) {
+                    if accept(&c) {
                         return Some(c);
                     }
                 }
                 if d < dev_start {
                     let c = Version::pep440_from_parts(ep, rel.clone(), None, None, Some(d));
-                    if self.matches(&c) {
+                    if accept(&c) {
                         return Some(c);
                     }
                 }
             }
             // Around anchor's own `pre`
             if let Some((rank, num)) = pre {
-                // Pre-dev and pre-post on same (rank, num)
+                // Pre itself, pre-dev, pre-post, and pre-post-dev on same `(rank, num)`.
+                let base_pre = Version::pep440_from_parts(ep, rel.clone(), Some((rank, num)), None, None);
+                if accept(&base_pre) {
+                    return Some(base_pre);
+                }
+                let pre_post_start = post.unwrap_or(0);
                 for d in 0..=step_cap {
                     let c = Version::pep440_from_parts(ep, rel.clone(), Some((rank, num)), None, Some(d));
-                    if self.matches(&c) {
+                    if accept(&c) {
                         return Some(c);
                     }
-                    let cp = Version::pep440_from_parts(ep, rel.clone(), Some((rank, num)), Some(d), None);
-                    if self.matches(&cp) {
-                        return Some(cp);
+                    if let Some(po) = pre_post_start.checked_add(d) {
+                        let cp = Version::pep440_from_parts(ep, rel.clone(), Some((rank, num)), Some(po), None);
+                        if accept(&cp) {
+                            return Some(cp);
+                        }
+                        let cpd = Version::pep440_from_parts(ep, rel.clone(), Some((rank, num)), Some(po), Some(0));
+                        if accept(&cpd) {
+                            return Some(cpd);
+                        }
+                    }
+                    if d > 0
+                        && let Some(po) = pre_post_start.checked_sub(d)
+                    {
+                        let cp = Version::pep440_from_parts(ep, rel.clone(), Some((rank, num)), Some(po), None);
+                        if accept(&cp) {
+                            return Some(cp);
+                        }
                     }
                 }
-                // Next pre numbers on same rank
+                // Next/previous pre numbers on same rank (both final and `.dev0`).
                 for delta in 1..=step_cap {
                     if let Some(n2) = num.checked_add(delta) {
                         let c = Version::pep440_from_parts(ep, rel.clone(), Some((rank, n2)), None, None);
-                        if self.matches(&c) {
+                        if accept(&c) {
                             return Some(c);
+                        }
+                        let cd = Version::pep440_from_parts(ep, rel.clone(), Some((rank, n2)), None, Some(0));
+                        if accept(&cd) {
+                            return Some(cd);
                         }
                     }
                     if let Some(n2) = num.checked_sub(delta) {
                         let c = Version::pep440_from_parts(ep, rel.clone(), Some((rank, n2)), None, None);
-                        if self.matches(&c) {
+                        if accept(&c) {
                             return Some(c);
+                        }
+                        let cd = Version::pep440_from_parts(ep, rel.clone(), Some((rank, n2)), None, Some(0));
+                        if accept(&cd) {
+                            return Some(cd);
                         }
                     }
                 }
             }
-            // Standard pre anchors across ranks (a0, b0, rc0)
+            // Standard pre anchors across ranks (a0, b0, rc0 and their .dev0)
             for rank in 0u8..=2 {
                 for n in 0..=step_cap.min(6) {
                     let c = Version::pep440_from_parts(ep, rel.clone(), Some((rank, n)), None, None);
-                    if self.matches(&c) {
+                    if accept(&c) {
                         return Some(c);
+                    }
+                    let cd = Version::pep440_from_parts(ep, rel.clone(), Some((rank, n)), None, Some(0));
+                    if accept(&cd) {
+                        return Some(cd);
                     }
                 }
             }
@@ -1641,9 +1781,16 @@ impl PepClause {
         None
     }
 
-    /// Synthesize a release strictly between `a` and `b` on `ep`, including dense segment extension
-    /// (e.g., `>1.0, <1.0.0.1` -> `1.0.0.0.1`).
-    fn probe_between_releases(&self, ep: u64, a_raw: &[u64], b_raw: &[u64], step_cap: u64) -> Option<Version> {
+    /// Synthesize a release strictly between `a` and `b` on `ep` satisfying `self && pred`, including
+    /// dense segment extension (e.g., `>1.0, <1.0.0.1` -> `1.0.0.0.1`) and pre-release neighbors.
+    fn probe_between_releases_matching<F: Fn(&Version) -> bool>(
+        &self,
+        ep: u64,
+        a_raw: &[u64],
+        b_raw: &[u64],
+        step_cap: u64,
+        pred: &F,
+    ) -> Option<Version> {
         let len = a_raw.len().max(b_raw.len()).max(1);
         let mut a = vec![0u64; len];
         let mut b = vec![0u64; len];
@@ -1654,15 +1801,29 @@ impl PepClause {
             b[i] = x;
         }
 
+        let try_final_rel = |rel: Vec<u64>| -> Option<Version> {
+            let c = Version::pep440_from_parts(ep, rel, None, None, None);
+            (self.matches(&c) && pred(&c)).then_some(c)
+        };
+        let try_neighbors_rel = |rel: Vec<u64>| -> Option<Version> {
+            let c = Version::pep440_from_parts(ep, rel, None, None, None);
+            self.probe_same_release_neighbors_matching(&c, step_cap, pred)
+        };
+
         let diff_idx = (0..len).find(|&i| a[i] != b[i]);
         let Some(i) = diff_idx else {
             // Numerically equal releases (e.g. `1.0` vs `1.0.0.0`): only pre/post/dev on that release can fit.
             let v = Version::pep440_from_parts(ep, a, None, None, None);
-            return self.probe_same_release_neighbors(&v, step_cap);
+            return self.probe_same_release_neighbors_matching(&v, step_cap, pred);
         };
         if a[i] > b[i] {
             return None;
         }
+
+        // Collect synthesized strictly-between release tuples in preference order: try clean final
+        // releases first so e.g. `>1.0, <1.0.0.1, !=1.0.0.0.1` prefers `1.0.0.0.2` over `1.0.0.0.1.post0`,
+        // then probe pre/post/dev neighbors if no clean final release satisfies `self && pred`.
+        let mut candidates: Vec<Vec<u64>> = Vec::new();
 
         // 1. Direct steps at the first differing position `i`: `a[i] + k < b[i]`.
         for k in 1..=step_cap {
@@ -1670,15 +1831,10 @@ impl PepClause {
                 if val < b[i] {
                     let mut r = a[..i].to_vec();
                     r.push(val);
-                    let c = Version::pep440_from_parts(ep, r, None, None, None);
-                    if self.matches(&c) {
-                        return Some(c);
-                    }
-                    if self.allows_prereleases
-                        && let Some(w) = self.probe_same_release_neighbors(&c, step_cap)
-                    {
+                    if let Some(w) = try_final_rel(r.clone()) {
                         return Some(w);
                     }
+                    candidates.push(r);
                 } else {
                     break;
                 }
@@ -1688,13 +1844,10 @@ impl PepClause {
         // 2. If `b[i+1..]` has a nonzero entry, `[b[..=i]]` lies strictly between `a` and `b`.
         if b[i + 1..].iter().any(|&x| x != 0) {
             let r = b[..=i].to_vec();
-            let c = Version::pep440_from_parts(ep, r, None, None, None);
-            if self.matches(&c) {
-                return Some(c);
-            }
-            if let Some(w) = self.probe_same_release_neighbors(&c, step_cap) {
+            if let Some(w) = try_final_rel(r.clone()) {
                 return Some(w);
             }
+            candidates.push(r);
         }
 
         // 3. Step at positions `j > i` within `a` (e.g., `>=1.0, <2.0, !=1.0.*` -> `1.1`).
@@ -1703,48 +1856,52 @@ impl PepClause {
                 if let Some(val) = a[j].checked_add(k) {
                     let mut r = a[..j].to_vec();
                     r.push(val);
-                    let c = Version::pep440_from_parts(ep, r, None, None, None);
-                    if self.matches(&c) {
-                        return Some(c);
+                    if let Some(w) = try_final_rel(r.clone()) {
+                        return Some(w);
                     }
+                    candidates.push(r);
                 }
             }
         }
 
-        // 4. Dense extension beyond `len`: `[a[0..len], k]` (e.g., `>1.0, <1.0.0.1` -> `1.0.0.0.1`,
-        //    and with `!=1.0.0.0.1` -> `1.0.0.0.2`).
+        // 4. Dense extension beyond `len`: `[a[0..len], k]` (e.g., `>1.0, <1.0.0.1` -> `1.0.0.0.1`).
         for k in 1..=step_cap {
             let mut r = a.clone();
             r.push(k);
-            let c = Version::pep440_from_parts(ep, r, None, None, None);
-            if self.matches(&c) {
-                return Some(c);
+            if let Some(w) = try_final_rel(r.clone()) {
+                return Some(w);
             }
+            candidates.push(r);
         }
 
         // 5. Try one more level deeper (`[a[0..len], 0, k]`) and a step from `[a[..=i], k]` when `a[i]+1 == b[i]`.
         for k in 1..=step_cap {
             let mut r = a[..=i].to_vec();
             r.push(k);
-            let c = Version::pep440_from_parts(ep, r, None, None, None);
-            if self.matches(&c) {
-                return Some(c);
+            if let Some(w) = try_final_rel(r.clone()) {
+                return Some(w);
             }
+            candidates.push(r);
         }
         for k in 1..=step_cap {
             let mut r = a.clone();
             r.push(0);
             r.push(k);
-            let c = Version::pep440_from_parts(ep, r, None, None, None);
-            if self.matches(&c) {
-                return Some(c);
+            if let Some(w) = try_final_rel(r.clone()) {
+                return Some(w);
             }
+            candidates.push(r);
         }
 
-        // 6. If prereleases are allowed, try prereleases directly on `b` (e.g., `b.a0`, `b.dev0`).
+        // 6. Probe pre/post/dev neighbors on the synthesized releases and directly on `b`.
+        for r in candidates {
+            if let Some(w) = try_neighbors_rel(r) {
+                return Some(w);
+            }
+        }
         if self.allows_prereleases {
             let vb = Version::pep440_from_parts(ep, b, None, None, None);
-            if let Some(w) = self.probe_same_release_neighbors(&vb, step_cap) {
+            if let Some(w) = self.probe_same_release_neighbors_matching(&vb, step_cap, pred) {
                 return Some(w);
             }
         }
@@ -1759,7 +1916,17 @@ impl PepClause {
         if other.empty {
             return self.witness();
         }
-        // Try `self.witness()` first: fast path when the first witness of `self` is outside `other`.
+        let not_other = |v: &Version| !other.matches(v);
+        let extra_excl = other.excluded_public.len()
+            + other.excluded_exact.len()
+            + other.prefix_excludes.len()
+            + other.prefix_includes.len()
+            + 2;
+        let step_cap =
+            (self.excluded_public.len() + self.excluded_exact.len() + self.prefix_excludes.len() + extra_excl) as u64
+                + 4;
+
+        // Fast path: check `self.witness()` and general predicate-guided witness over `self \ other`.
         if let Some(w) = self.witness()
             && !other.matches(&w)
         {
@@ -1767,13 +1934,13 @@ impl PepClause {
         }
 
         // 1. Prerelease difference: `self` admits prereleases while `other` does not.
-        if self.allows_prereleases && !other.allows_prereleases {
-            // Probe prereleases inside `self`.
-            if let Some(w) = self.find_prerelease_witness()
-                && !other.matches(&w)
-            {
-                return Some(w);
-            }
+        //    Search the full interval of `self` (endpoints, successors, between-releases, unbounded steps)
+        //    for any matching prerelease version.
+        if self.allows_prereleases
+            && !other.allows_prereleases
+            && let Some(w) = self.witness_matching(&|v| v.is_prerelease() && !other.matches(v), extra_excl)
+        {
+            return Some(w);
         }
 
         // 2. Below `other.lower`.
@@ -1782,28 +1949,14 @@ impl PepClause {
             PepLower::InclPublic(v) => {
                 let mut probe = self.clone();
                 probe.upper = PepUpper::tighter(&probe.upper, &PepUpper::ExclFull(v.clone()));
-                if let Some(w) = probe.witness()
-                    && !other.matches(&w)
-                {
+                if let Some(w) = probe.witness_matching(&not_other, extra_excl) {
                     return Some(w);
-                }
-                // Also try `v.dev0` if prereleases allowed (ExclFull(v) without exclude_pre_bases allows v.dev0).
-                if self.allows_prereleases {
-                    let mut p2 = self.clone();
-                    p2.upper = PepUpper::tighter(&p2.upper, &PepUpper::ExclFull(v.clone()));
-                    if let Some(w) = p2.probe_same_release_neighbors(v, 6)
-                        && !other.matches(&w)
-                    {
-                        return Some(w);
-                    }
                 }
             }
             PepLower::ExclFull(v) => {
                 let mut probe = self.clone();
                 probe.upper = PepUpper::tighter(&probe.upper, &PepUpper::InclPublic(v.clone()));
-                if let Some(w) = probe.witness()
-                    && !other.matches(&w)
-                {
+                if let Some(w) = probe.witness_matching(&not_other, extra_excl) {
                     return Some(w);
                 }
             }
@@ -1815,61 +1968,100 @@ impl PepClause {
             PepUpper::InclPublic(v) => {
                 let mut probe = self.clone();
                 probe.lower = PepLower::tighter(&probe.lower, &PepLower::ExclFull(v.clone()));
-                if let Some(w) = probe.witness()
-                    && !other.matches(&w)
-                {
+                if let Some(w) = probe.witness_matching(&not_other, extra_excl) {
                     return Some(w);
                 }
             }
             PepUpper::ExclFull(v) => {
                 let mut probe = self.clone();
                 probe.lower = PepLower::tighter(&probe.lower, &PepLower::InclPublic(v.clone()));
-                if let Some(w) = probe.witness()
-                    && !other.matches(&w)
-                {
+                if let Some(w) = probe.witness_matching(&not_other, extra_excl) {
                     return Some(w);
                 }
             }
         }
 
-        // 4. Base-family exclusions in `other` (`exclude_local_bases`, `exclude_post_bases`, `exclude_pre_bases`).
+        // 4. Base-family exclusions in `other` (`exclude_post_bases`, `exclude_local_bases`, `exclude_pre_bases`).
+        let base_anchors = |ep: u64, rel: &[u64]| -> Vec<Version> {
+            let r = if rel.is_empty() { vec![0] } else { rel.to_vec() };
+            let target_bk = (ep, rel.to_vec());
+            let mut out = vec![Version::pep440_from_parts(ep, r, None, None, None)];
+            if let Some(lo) = self.lower.version()
+                && lo.base_key() == target_bk
+            {
+                out.push(lo.public_version());
+            }
+            if let Some(hi) = self.upper.version()
+                && hi.base_key() == target_bk
+            {
+                out.push(hi.public_version());
+            }
+            out
+        };
+
         for (ep, rel) in &other.exclude_post_bases {
-            let r = if rel.is_empty() { vec![0] } else { rel.clone() };
-            let c = Version::pep440_from_parts(*ep, r, None, Some(0), None);
-            if self.matches(&c) && !other.matches(&c) {
-                return Some(c);
+            for anchor in base_anchors(*ep, rel) {
+                if let Some(w) = self.probe_same_release_neighbors_matching(&anchor, step_cap, &|v| {
+                    v.is_postrelease() && !other.matches(v)
+                }) {
+                    return Some(w);
+                }
             }
         }
         for (ep, rel) in &other.exclude_local_bases {
-            let r = if rel.is_empty() { vec![0] } else { rel.clone() };
-            let s = format!(
-                "{}{}+local",
-                if *ep > 0 { format!("{ep}!") } else { String::new() },
-                r.iter().map(u64::to_string).collect::<Vec<_>>().join(".")
-            );
-            if let Ok(c) = Version::pep440(&s)
-                && self.matches(&c)
-                && !other.matches(&c)
-            {
-                return Some(c);
+            if self.exclude_local_bases.contains(&(*ep, rel.clone())) {
+                continue;
+            }
+            for anchor in base_anchors(*ep, rel) {
+                let mut pub_bases = vec![anchor.clone()];
+                if let Some(w) = self.probe_same_release_neighbors_matching(&anchor, step_cap, &|_| true) {
+                    pub_bases.push(w);
+                }
+                for pb in pub_bases {
+                    for k in 0..=step_cap {
+                        let s = if k == 0 {
+                            format!("{}+local", pb.canonical_string())
+                        } else {
+                            format!("{}+local.{k}", pb.canonical_string())
+                        };
+                        if let Ok(c) = Version::pep440(&s)
+                            && self.matches(&c)
+                            && !other.matches(&c)
+                        {
+                            return Some(c);
+                        }
+                    }
+                }
             }
         }
         if self.allows_prereleases {
             for (ep, rel) in &other.exclude_pre_bases {
-                let r = if rel.is_empty() { vec![0] } else { rel.clone() };
-                for c in [
-                    Version::pep440_from_parts(*ep, r.clone(), Some((0, 0)), None, None),
-                    Version::pep440_from_parts(*ep, r, None, None, Some(0)),
-                ] {
-                    if self.matches(&c) && !other.matches(&c) {
-                        return Some(c);
+                for anchor in base_anchors(*ep, rel) {
+                    if let Some(w) = self.probe_same_release_neighbors_matching(&anchor, step_cap, &|v| {
+                        v.is_prerelease() && !other.matches(v)
+                    }) {
+                        return Some(w);
                     }
                 }
             }
         }
 
         // 5. Point exclusions in `other` (`!=V`, `!=V+local`).
-        for ex in other.excluded_public.iter().chain(other.excluded_exact.iter()) {
+        for ex in &other.excluded_public {
+            if self.matches(ex) && !other.matches(ex) {
+                return Some(ex.clone());
+            }
+            for k in 0..=step_cap {
+                let s = format!("{}+local.{k}", ex.canonical_string());
+                if let Ok(c) = Version::pep440(&s)
+                    && self.matches(&c)
+                    && !other.matches(&c)
+                {
+                    return Some(c);
+                }
+            }
+        }
+        for ex in &other.excluded_exact {
             if self.matches(ex) && !other.matches(ex) {
                 return Some(ex.clone());
             }
@@ -1879,9 +2071,7 @@ impl PepClause {
         for px in &other.prefix_excludes {
             let mut probe = self.clone();
             probe.prefix_includes.push(px.clone());
-            if let Some(w) = probe.witness()
-                && !other.matches(&w)
-            {
+            if let Some(w) = probe.witness_matching(&not_other, extra_excl) {
                 return Some(w);
             }
         }
@@ -1890,9 +2080,7 @@ impl PepClause {
         for px in &other.prefix_includes {
             let mut probe = self.clone();
             probe.prefix_excludes.push(px.clone());
-            if let Some(w) = probe.witness()
-                && !other.matches(&w)
-            {
+            if let Some(w) = probe.witness_matching(&not_other, extra_excl) {
                 return Some(w);
             }
         }
@@ -1901,10 +2089,21 @@ impl PepClause {
         if let Some(req) = &other.required_local {
             let mut probe = self.clone();
             probe.excluded_exact.push(req.clone());
-            if let Some(w) = probe.witness()
-                && !other.matches(&w)
-            {
+            if let Some(w) = probe.witness_matching(&not_other, extra_excl) {
                 return Some(w);
+            }
+            let pub_req = req.public_version();
+            if self.matches(&pub_req) && !other.matches(&pub_req) {
+                return Some(pub_req);
+            }
+            for k in 0..=step_cap {
+                let s = format!("{}+alt.{k}", pub_req.canonical_string());
+                if let Ok(c) = Version::pep440(&s)
+                    && self.matches(&c)
+                    && !other.matches(&c)
+                {
+                    return Some(c);
+                }
             }
         }
 
@@ -1913,58 +2112,27 @@ impl PepClause {
             if let Ok(v) = Version::pep440(s0) {
                 let mut probe = self.clone();
                 probe.excluded_public.push(v);
-                if let Some(w) = probe.witness()
-                    && !other.matches(&w)
-                {
+                if let Some(w) = probe.witness_matching(&not_other, extra_excl) {
                     return Some(w);
                 }
             }
             // Even on the same numeric value, an unnormalized spelling differs from `===`.
             if let Some(w) = self.witness() {
-                let alt_text = format!("v{}", w.canonical_string());
-                if !alt_text.eq_ignore_ascii_case(s0)
-                    && let Ok(alt) = Version::pep440(&alt_text)
-                    && self.matches(&alt)
-                    && !other.matches(&alt)
-                {
-                    return Some(alt);
+                for alt_text in [
+                    format!("v{}", w.canonical_string()),
+                    format!("{}.0", w.canonical_string()),
+                ] {
+                    if !alt_text.eq_ignore_ascii_case(s0)
+                        && let Ok(alt) = Version::pep440(&alt_text)
+                        && self.matches(&alt)
+                        && !other.matches(&alt)
+                    {
+                        return Some(alt);
+                    }
                 }
             }
         }
 
-        None
-    }
-
-    fn find_prerelease_witness(&self) -> Option<Version> {
-        let anchors: Vec<Version> = [
-            self.lower.version().cloned(),
-            self.upper.version().cloned(),
-            self.witness(),
-        ]
-        .into_iter()
-        .flatten()
-        .collect();
-        for a in anchors {
-            let ep = a.epoch;
-            let rel = &a.release;
-            for cand in [
-                Version::pep440_from_parts(ep, rel.clone(), None, None, Some(0)),
-                Version::pep440_from_parts(ep, rel.clone(), Some((0, 0)), None, None),
-                Version::pep440_from_parts(ep, rel.clone(), Some((0, 1)), None, None),
-                Version::pep440_from_parts(ep, rel.clone(), Some((1, 0)), None, None),
-                Version::pep440_from_parts(ep, rel.clone(), Some((2, 0)), None, None),
-                Version::pep440_from_parts(ep, rel.clone(), None, Some(0), Some(0)),
-            ] {
-                if cand.is_prerelease() && self.matches(&cand) {
-                    return Some(cand);
-                }
-            }
-            if let Some(w) = self.probe_same_release_neighbors(&a, 6)
-                && w.is_prerelease()
-            {
-                return Some(w);
-            }
-        }
         None
     }
 }

@@ -1207,6 +1207,8 @@ fn differential_oracle_4500_pairs_with_coverage_floors() {
             let mut any_both = false;
             let mut saw_pre_diff = false;
             let mut saw_asym_pre = false;
+            let mut any_a_not_b = false;
+            let mut any_b_not_a = false;
             for vs in &lattice {
                 let v = Version::semver(vs).unwrap();
                 let exp_a = if is_cargo {
@@ -1230,6 +1232,12 @@ fn differential_oracle_4500_pairs_with_coverage_floors() {
 
                 if exp_a && exp_b {
                     any_both = true;
+                }
+                if exp_a && !exp_b {
+                    any_a_not_b = true;
+                }
+                if exp_b && !exp_a {
+                    any_b_not_a = true;
                 }
                 if v.is_prerelease() {
                     if exp_a != exp_b {
@@ -1310,6 +1318,33 @@ fn differential_oracle_4500_pairs_with_coverage_floors() {
                     exp_a && !exp_b,
                     "{eco} #{idx} unsound diff witness {ds:?} for A={sa:?} \\ B={sb:?}"
                 );
+            } else {
+                assert!(
+                    !any_a_not_b,
+                    "{eco} #{idx} is_subset_of=true but lattice found A\\B for A={sa:?} B={sb:?}"
+                );
+            }
+            if let Some(dw) = rb.difference_witness(&ra).unwrap() {
+                let ds = dw.canonical_string();
+                let exp_a = if is_cargo {
+                    ref_matches_cargo(&sa, &ds)
+                } else {
+                    ref_matches_node_semver(&sa, &ds)
+                };
+                let exp_b = if is_cargo {
+                    ref_matches_cargo(&sb, &ds)
+                } else {
+                    ref_matches_node_semver(&sb, &ds)
+                };
+                assert!(
+                    exp_b && !exp_a,
+                    "{eco} #{idx} unsound diff witness {ds:?} for B={sb:?} \\ A={sa:?}"
+                );
+            } else {
+                assert!(
+                    !any_b_not_a,
+                    "{eco} #{idx} is_subset_of=true but lattice found B\\A for B={sb:?} A={sa:?}"
+                );
             }
         }
     }
@@ -1326,6 +1361,8 @@ fn differential_oracle_4500_pairs_with_coverage_floors() {
 
         let lattice = build_pep440_lattice(&bases);
         let mut any_both = false;
+        let mut any_a_not_b = false;
+        let mut any_b_not_a = false;
         let mut saw_pre_diff = false;
         let mut saw_lpd = false;
         for vs in &lattice {
@@ -1342,6 +1379,12 @@ fn differential_oracle_4500_pairs_with_coverage_floors() {
             assert_eq!(got_ab, got_ba, "pep440 #{idx} commutativity A={sa:?} B={sb:?} v={vs:?}");
             if exp_a && exp_b {
                 any_both = true;
+            }
+            if exp_a && !exp_b {
+                any_a_not_b = true;
+            }
+            if exp_b && !exp_a {
+                any_b_not_a = true;
             }
             if v.is_prerelease() && exp_a != exp_b {
                 saw_pre_diff = true;
@@ -1384,6 +1427,23 @@ fn differential_oracle_4500_pairs_with_coverage_floors() {
                 ref_matches_pep440(&sa, ds) && !ref_matches_pep440(&sb, ds),
                 "pep440 #{idx} unsound diff witness {ds:?} for A={sa:?} \\ B={sb:?}"
             );
+        } else {
+            assert!(
+                !any_a_not_b,
+                "pep440 #{idx} is_subset_of=true but lattice found A\\B for A={sa:?} B={sb:?}"
+            );
+        }
+        if let Some(dw) = rb.difference_witness(&ra).unwrap() {
+            let ds = &dw.text;
+            assert!(
+                ref_matches_pep440(&sb, ds) && !ref_matches_pep440(&sa, ds),
+                "pep440 #{idx} unsound diff witness {ds:?} for B={sb:?} \\ A={sa:?}"
+            );
+        } else {
+            assert!(
+                !any_b_not_a,
+                "pep440 #{idx} is_subset_of=true but lattice found B\\A for B={sb:?} A={sa:?}"
+            );
         }
     }
 
@@ -1402,6 +1462,59 @@ fn differential_oracle_4500_pairs_with_coverage_floors() {
         pep_local_post_dev_sensitive >= 200,
         "too few local/post/dev-sensitive PEP 440 pairs: {pep_local_post_dev_sensitive}"
     );
+}
+
+#[test]
+fn pep440_subset_and_difference_witness_vectors() {
+    // Vectors checked against PEP 440 / `packaging` 25.0 specifier semantics, including
+    // dense pre-release intervals, whole-base_version exclusions, local labels, and epochs.
+    let cases: &[(&str, &str, bool)] = &[
+        (">1.1rc1.dev0", ">1", false),
+        ("<1.1.0.1.2.post2,<=1.1.2.1.dev1", "<1!2.2.2", false),
+        (">1.1rc1.dev10", ">1", false),
+        (">1.0", ">=1.0", true),
+        (">=1.0, !=1.0", ">1.0", false),
+        (">=1.0, !=1.0.post0", ">1.0", false),
+        (">=1.0.post1", ">1.0.post0", false),
+        ("==1.0", ">=1.0, <=1.0", true),
+        ("~=1.4.2", ">=1.4.2, <1.5.0", true),
+        (">=1.4.2, <1.5.0", "~=1.4.2", true),
+        (">=1.0a1, <2.0", ">=1.0, <2.0", false),
+        (">=1.0, <2.0", ">=1.0a1, <2.0", true),
+        (">1.0, <1.0.0.1, >=1.0a0", ">1.0, <1.0.0.1", false),
+        ("==1.0+abc", "==1.0", true),
+        ("==1.0", "==1.0+abc", false),
+        ("===1.0", "==1.0", true),
+        ("==1.0", "===1.0", false),
+    ];
+    for &(sa, sb, expect_subset) in cases {
+        let ra = VersionRange::parse(sa, RangeEcosystem::Pep440).unwrap();
+        let rb = VersionRange::parse(sb, RangeEcosystem::Pep440).unwrap();
+        let got = ra.is_subset_of(&rb).unwrap();
+        assert_eq!(got, expect_subset, "pep440 subset A={sa:?} ⊆ B={sb:?}");
+        if !expect_subset {
+            let dw = ra
+                .difference_witness(&rb)
+                .unwrap()
+                .unwrap_or_else(|| panic!("expected difference witness for A={sa:?} \\ B={sb:?}"));
+            assert!(
+                ref_matches_pep440(sa, &dw.text) && !ref_matches_pep440(sb, &dw.text),
+                "unsound diff witness {:?} for A={sa:?} \\ B={sb:?}",
+                dw.text
+            );
+        }
+    }
+
+    // CLI JSON check for `a_subset_b == false` on both pre-release subset repros.
+    for (sa, sb) in [(">1.1rc1.dev0", ">1"), ("<1.1.0.1.2.post2,<=1.1.2.1.dev1", "<1!2.2.2")] {
+        let r = common::run(&["range", sa, sb, "--ecosystem", "pep440", "--format", "json"]);
+        assert_eq!(r.code, 0, "stderr={}", r.stderr);
+        let j: serde_json::Value = serde_json::from_str(&r.stdout).unwrap();
+        assert_eq!(
+            j["a_subset_b"], false,
+            "expected a_subset_b=false for {sa} vs {sb}: {j}"
+        );
+    }
 }
 
 // ===========================================================================

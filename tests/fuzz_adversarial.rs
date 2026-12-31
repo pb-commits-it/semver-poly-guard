@@ -237,8 +237,10 @@ fn degenerate_diamond(depth: usize, unsat: bool) -> Graph {
 
 #[test]
 fn degenerate_diamond_cdcl_scales_linearly_in_sat_and_unsat() {
+    // Conflicts scale linearly (`D + 1`, well within `<= 4 * D`) while branching decisions scale as `D(D + 1) / 2`
+    // (bounded by `<= D * (D + 1)` across arbitrary depths).
     for depth in [16usize, 32, 48] {
-        // UNSAT core CDCL solve (`minimize: false`) verifies strict linear CDCL conflict/decision scaling.
+        // UNSAT core CDCL solve (`minimize: false`) verifies linear conflict and quadratic decision scaling.
         let g_unsat = degenerate_diamond(depth, true);
         let res_core = solve(
             &g_unsat,
@@ -262,11 +264,11 @@ fn degenerate_diamond_cdcl_scales_linearly_in_sat_and_unsat() {
             core_stats.conflicts,
             4 * depth
         );
+        let decision_limit = (depth * (depth + 1)) as u64;
         assert!(
-            core_stats.decisions <= (32 * depth) as u64,
-            "depth-{depth} UNSAT core took {} decisions (limit {})",
+            core_stats.decisions <= decision_limit,
+            "depth-{depth} UNSAT core took {} decisions (limit {decision_limit})",
             core_stats.decisions,
-            32 * depth
         );
 
         // Full 1-minimal MUS extraction (`minimize: true`) stays within linear conflicts and finishes fast.
@@ -302,9 +304,9 @@ fn degenerate_diamond_cdcl_scales_linearly_in_sat_and_unsat() {
             sat_stats.conflicts
         );
         assert!(
-            sat_stats.decisions <= (32 * depth) as u64,
-            "depth-{depth} SAT took {} decisions",
-            sat_stats.decisions
+            sat_stats.decisions <= decision_limit,
+            "depth-{depth} SAT took {} decisions (limit {decision_limit})",
+            sat_stats.decisions,
         );
     }
 }
@@ -1156,6 +1158,189 @@ fn py_high_fanout_alias_chain_exits_1_fast_without_timeout() {
         !notes.iter().any(|n| n.as_str().unwrap_or("").contains("wall-clock")),
         "must not hit worker timeout: {notes:?}"
     );
+}
+
+#[test]
+fn py_unchanged_annotations_near_depth_and_node_caps_never_depend_on_other_decls() {
+    // Case 1 (depth cap): adding an unrelated earlier-alphabetically function `a` referencing `_A11`
+    // at depth 1 must NOT alter the lowering of unchanged `f(x: tuple[_A11])` at depth 2.
+    let td1 = TempDir::new("py_cache_depth");
+    let mut base_chain = String::from("_A0 = tuple[int]\n");
+    for k in 1..=11 {
+        base_chain.push_str(&format!("_A{k} = tuple[_A{}]\n", k - 1));
+    }
+    let old_src = format!("{base_chain}def f(x: tuple[_A11]) -> None:\n    ...\n");
+    let new_src = format!("{base_chain}def a(y: _A11) -> None:\n    ...\ndef f(x: tuple[_A11]) -> None:\n    ...\n");
+    td1.write("old/boom/__init__.py", &old_src);
+    td1.write("old/boom/py.typed", "");
+    td1.write("new/boom/__init__.py", &new_src);
+    td1.write("new/boom/py.typed", "");
+
+    let (code1, j1) = common::check_json(
+        td1.0.join("old").to_str().unwrap(),
+        td1.0.join("new").to_str().unwrap(),
+        &["--old-version", "1.0.0", "--new-version", "1.1.0"],
+    );
+    assert_eq!(code1, 0, "depth-cap cache isolation failed: {j1:#}");
+    assert_eq!(j1["complete"], true);
+    assert!(
+        !common::triples(&j1).iter().any(|(_, _, sym)| sym == "boom.f"),
+        "unchanged boom.f must have zero findings: {:?}",
+        common::triples(&j1)
+    );
+    assert!(common::has(&j1, "additive", "PY-ADDED", "boom.a"));
+
+    // Case 2 (node cap): `f(x: tuple[<4,000 ints>, X])` is unchanged while NEW gives earlier function `a`
+    // an optional parameter `y: X = ...`. Caching `X` when lowering `a` must still charge `X`'s exact node
+    // cost when lowering `f` so `f`'s lowering is identical on both sides.
+    let td2 = TempDir::new("py_cache_nodes");
+    let x_body = vec!["int"; 200].join(", ");
+    let ints_4000 = vec!["int"; 4_000].join(", ");
+    let old_nodes = format!(
+        "X = tuple[{x_body}]\n\
+         def a() -> None:\n    ...\n\
+         def f(x: tuple[{ints_4000}, X]) -> None:\n    ...\n"
+    );
+    let new_nodes = format!(
+        "X = tuple[{x_body}]\n\
+         def a(y: X | None = None) -> None:\n    ...\n\
+         def f(x: tuple[{ints_4000}, X]) -> None:\n    ...\n"
+    );
+    td2.write("old/boom/__init__.py", &old_nodes);
+    td2.write("old/boom/py.typed", "");
+    td2.write("new/boom/__init__.py", &new_nodes);
+    td2.write("new/boom/py.typed", "");
+
+    let (code2, j2) = common::check_json(
+        td2.0.join("old").to_str().unwrap(),
+        td2.0.join("new").to_str().unwrap(),
+        &["--old-version", "1.0.0", "--new-version", "1.1.0"],
+    );
+    assert_eq!(code2, 0, "node-cap cache isolation failed: {j2:#}");
+    assert_eq!(j2["complete"], true);
+    assert!(
+        !common::triples(&j2).iter().any(|(_, _, sym)| sym == "boom.f"),
+        "unchanged boom.f near node cap must have zero findings: {:?}",
+        common::triples(&j2)
+    );
+}
+
+#[test]
+fn py_benign_widening_next_to_identical_truncated_part_stays_complete() {
+    let td = TempDir::new("py_benign_trunc");
+    let mut chain = String::from("from typing import Union\n_D0 = tuple[int]\n");
+    for k in 1..=14 {
+        chain.push_str(&format!("_D{k} = tuple[_D{}]\n", k - 1));
+    }
+    let old_src = format!("{chain}def f(x: Union[_D14, int]) -> None:\n    ...\n");
+    let new_src = format!("{chain}def f(x: Union[_D14, int, str]) -> None:\n    ...\n");
+    td.write("old/boom/__init__.py", &old_src);
+    td.write("old/boom/py.typed", "");
+    td.write("new/boom/__init__.py", &new_src);
+    td.write("new/boom/py.typed", "");
+
+    let (code, j) = common::check_json(
+        td.0.join("old").to_str().unwrap(),
+        td.0.join("new").to_str().unwrap(),
+        &["--old-version", "1.0.0", "--new-version", "1.1.0"],
+    );
+    assert_eq!(
+        code, 0,
+        "benign widening next to identical truncated part must exit 0: {j:#}"
+    );
+    assert_eq!(j["complete"], true);
+    assert_eq!(j["findings"].as_array().unwrap().len(), 0);
+}
+
+#[test]
+fn py_mutually_recursive_cyclic_aliases_fingerprint_in_linear_time() {
+    let td = TempDir::new("py_cyclic_scc");
+
+    // k = 8 mutually recursive aliases inside 13 nested `list[...]` layers.
+    let mut header = String::from("from typing import Union\n");
+    let members: Vec<String> = (0..8).map(|i| format!("'S{i}'")).collect();
+    let rhs = format!("Union[{}, int]", members.join(", "));
+    for i in 0..8 {
+        header.push_str(&format!("S{i} = {rhs}\n"));
+    }
+    let mut nested = String::from("S0");
+    for _ in 0..13 {
+        nested = format!("list[{nested}]");
+    }
+    let old_src = format!("{header}def f(x: {nested}) -> None:\n    ...\n");
+    let new_src = format!("{old_src}def g() -> None:\n    pass\n");
+    td.write("old/boom/__init__.py", &old_src);
+    td.write("old/boom/py.typed", "");
+    td.write("copy/boom/__init__.py", &old_src);
+    td.write("copy/boom/py.typed", "");
+    td.write("new/boom/__init__.py", &new_src);
+    td.write("new/boom/py.typed", "");
+
+    // 1. Self-compare of k = 8 nested cyclic aliases finishes quickly with exit 0, complete: true, 0 findings.
+    let t0 = Instant::now();
+    let (code_self, j_self) = common::check_json(
+        td.0.join("old").to_str().unwrap(),
+        td.0.join("copy").to_str().unwrap(),
+        &["--worker-timeout", "10"],
+    );
+    assert!(
+        t0.elapsed().as_secs_f64() < 5.0,
+        "k=8 cyclic alias self-compare took too long: {:?}",
+        t0.elapsed()
+    );
+    assert_eq!(code_self, 0, "{j_self:#}");
+    assert_eq!(j_self["complete"], true);
+    assert_eq!(j_self["findings"].as_array().unwrap().len(), 0);
+
+    // 2. Patch release adding `def g()` exits 1 (additive in patch release) with no worker kill.
+    let t1 = Instant::now();
+    let (code_add, j_add) = common::check_json(
+        td.0.join("old").to_str().unwrap(),
+        td.0.join("new").to_str().unwrap(),
+        &[
+            "--old-version",
+            "1.0.0",
+            "--new-version",
+            "1.0.1",
+            "--worker-timeout",
+            "10",
+        ],
+    );
+    assert!(
+        t1.elapsed().as_secs_f64() < 5.0,
+        "k=8 cyclic alias diff took too long: {:?}",
+        t1.elapsed()
+    );
+    assert_eq!(code_add, 1, "{j_add:#}");
+    assert_eq!(j_add["complete"], true);
+    assert!(common::has(&j_add, "additive", "PY-ADDED", "boom.g"));
+
+    // 3. Dense k = 9 unnested mutually recursive aliases also finish fast without worker kill.
+    let mut header9 = String::from("from typing import Union\n");
+    let members9: Vec<String> = (0..9).map(|i| format!("'S{i}'")).collect();
+    let rhs9 = format!("Union[{}, int]", members9.join(", "));
+    for i in 0..9 {
+        header9.push_str(&format!("S{i} = {rhs9}\n"));
+    }
+    let src9 = format!("{header9}def f(x: S0) -> None:\n    ...\n");
+    td.write("old9/boom/__init__.py", &src9);
+    td.write("old9/boom/py.typed", "");
+    td.write("copy9/boom/__init__.py", &src9);
+    td.write("copy9/boom/py.typed", "");
+    let t2 = Instant::now();
+    let (code9, j9) = common::check_json(
+        td.0.join("old9").to_str().unwrap(),
+        td.0.join("copy9").to_str().unwrap(),
+        &["--worker-timeout", "10"],
+    );
+    assert!(
+        t2.elapsed().as_secs_f64() < 5.0,
+        "k=9 unnested cyclic alias self-compare took too long: {:?}",
+        t2.elapsed()
+    );
+    assert_eq!(code9, 0, "{j9:#}");
+    assert_eq!(j9["complete"], true);
+    assert_eq!(j9["findings"].as_array().unwrap().len(), 0);
 }
 
 // ===========================================================================

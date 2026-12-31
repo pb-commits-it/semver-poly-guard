@@ -283,10 +283,32 @@ impl Ty {
         }
     }
 
+    /// True when the type contains a fallback unbounded truncation marker (`<truncated:unbounded>`),
+    /// which must never compare equal across two sides.
+    pub fn has_unbounded_truncated(&self) -> bool {
+        match self {
+            Ty::Opaque(s) => s == "<truncated:unbounded>",
+            Ty::Named { args, .. } => args.iter().any(Ty::has_unbounded_truncated),
+            Ty::Union(v) | Ty::Inter(v) => v.iter().any(Ty::has_unbounded_truncated),
+            Ty::Fn(f) => f.has_unbounded_truncated(),
+            Ty::Tuple(v) => v.iter().any(|e| e.ty.has_unbounded_truncated()),
+            Ty::Array { elem, .. } => elem.has_unbounded_truncated(),
+            Ty::Object(o) => {
+                o.members.values().any(|m| m.ty.has_unbounded_truncated())
+                    || o.calls.iter().any(FnTy::has_unbounded_truncated)
+                    || o.ctors.iter().any(FnTy::has_unbounded_truncated)
+                    || o.index
+                        .iter()
+                        .any(|i| i.key.has_unbounded_truncated() || i.value.has_unbounded_truncated())
+            }
+            _ => false,
+        }
+    }
+
     /// True when every `Ty::Opaque` leaf (if any) in this type is a SHA-256 content-fingerprinted truncation marker.
     pub fn only_truncated_opaque(&self) -> bool {
         match self {
-            Ty::Opaque(s) => s.starts_with("<truncated:"),
+            Ty::Opaque(s) => s.starts_with("<truncated:depth:") || s.starts_with("<truncated:nodes:"),
             Ty::Named { args, .. } => args.iter().all(Ty::only_truncated_opaque),
             Ty::Union(v) | Ty::Inter(v) => v.iter().all(Ty::only_truncated_opaque),
             Ty::Fn(f) => f.only_truncated_opaque(),
@@ -320,6 +342,14 @@ impl FnTy {
                 .params
                 .as_ref()
                 .is_some_and(|ps| ps.iter().any(|p| p.ty.has_truncated()))
+    }
+
+    fn has_unbounded_truncated(&self) -> bool {
+        self.ret.has_unbounded_truncated()
+            || self
+                .params
+                .as_ref()
+                .is_some_and(|ps| ps.iter().any(|p| p.ty.has_unbounded_truncated()))
     }
 
     fn only_truncated_opaque(&self) -> bool {

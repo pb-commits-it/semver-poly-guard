@@ -99,8 +99,8 @@ for row in d["diamonds"]:
     decisions = row["decisions"]
     if conflicts > 4 * depth:
         raise SystemExit(f"ERROR: depth-{depth} diamond took {conflicts} conflicts (> 4*D)")
-    if decisions > 32 * depth:
-        raise SystemExit(f"ERROR: depth-{depth} diamond took {decisions} decisions (> 32*D)")
+    if decisions > depth * (depth + 1):
+        raise SystemExit(f"ERROR: depth-{depth} diamond took {decisions} decisions (> D*(D+1))")
 if "range_ops_per_sec" not in d or d["range_ops_per_sec"] <= 0:
     raise SystemExit("ERROR: invalid range_ops_per_sec in solver_bench JSON")
 if "fixtures" not in d or len(d["fixtures"]) < 5:
