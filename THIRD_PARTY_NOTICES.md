@@ -103,7 +103,8 @@ This license is Copyright (C) 2003-2004 Lawrence E. Rosen. All rights reserved. 
 ## 2. Bundled SIL Open Font License 1.1 Fonts
 
 Four unmodified WOFF2 font files are bundled under `assets/fonts/` and embedded verbatim as base64 data URIs in
-`assets/backtest-dark.svg` and `assets/backtest-light.svg` by `scripts/figure.py`:
+`assets/backtest-dark.svg` and `assets/backtest-light.svg` (by `scripts/figure.py`) as well as
+`assets/v02-solver-dark.svg` and `assets/v02-solver-light.svg` (by `scripts/render_v02_plates.py`):
 
 | Repository Path | SHA-256 | Font Family & Copyright | License File |
 |---|---|---|---|

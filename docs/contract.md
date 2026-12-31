@@ -62,31 +62,61 @@ the distribution. Exported declarations are diffed where they are declared and r
 not exported are resolved structurally at every use. Conditional, mapped, template-literal and indexed-access types
 are compared only when identical, otherwise `unknown`.
 
-## Versions and exit codes
+TypeScript generic expansion is bounded before allocation (`MAX_NAMED_DEPTH = 32`, `MAX_TYPE_ARG_NODES = 1,024`,
+`MAX_EXPAND_NODES = 4,096`, `PER_CHECK_STEP_BUDGET = 50,000`) and shares a whole-comparison assignability budget
+(`DEFAULT_MAX_TOTAL_ASSIGN_STEPS = 1,000,000`); exhausting the whole-comparison budget keeps every finding already
+discovered, reports remaining checks as `review`, and marks the report incomplete. Python alias lowering detects
+recursive alias re-entry as a nominal `Ty::Named` reference and bounds per-annotation lowering (`depth <= 24`,
+`MAX_LOWER_NODES = 4,096`) with FIPS 180-4 SHA-256 content-fingerprinted truncation markers: identical truncated
+fingerprints compare equal with zero findings and no incompleteness, while differing or one-sided truncations go
+through the assignability checker (`review` at worst) and mark the report incomplete at diff time.
+
+## Versions, ranges, policy governance, and exit codes
 
 Versions come from wheel/sdist metadata, `pyproject.toml` or `package.json`, or `--old-version`/`--new-version`.
-Python versions follow PEP 440 ordering, npm versions SemVer 2.0 precedence; release segments map to
-major.minor.patch. Before 1.0, `--pre1 minor-is-major` (default, the Cargo convention: `0.y` acts as major, every
-`0.0.z` bump is major) or `--pre1 anything-goes`.
+Python versions follow PEP 440 ordering and npm/TypeScript versions enforce strict SemVer 2.0.0 BNF (rejecting leading
+zeros, malformed pre-release or build metadata, and double `v` prefixes; numeric identifiers are bounded to `u64`).
+Build metadata is ignored for SemVer precedence (`same_precedence` / `cmp_full`). Before 1.0, `--pre1 minor-is-major`
+(default, the Cargo convention: `0.y` acts as major, every `0.0.z` bump is major) or `--pre1 anything-goes` applies.
+Minimal monotonic next-version recommendations (`recommended_version`) never downgrade and never automatically cross
+`1.0.0` from `0.x`.
 
-The first matching row decides:
+Version range operations (`semver-poly-guard range`) separate `semver` (node-semver), `cargo`, and `pep440`
+(`packaging` 25.0 conformance, including whole-`base_version` exclusions on `<`/`>` and `!=` pre-release exclusion),
+with anti-DoS byte/clause/interval caps. Polyglot dependency resolution (`semver-poly-guard resolve`) runs inside the
+bounded worker, produces heuristic-independent lexicographic-max SAT assignments derived from fixed choices (forcing
+unreached packages inactive), and extracts sound selector-literal 1-minimal UNSAT cores (MUS) on conflicts.
+
+Policy-as-code configurations (`--config`, validated offline via `semver-poly-guard policy validate`) enforce stricter-wins
+merging between CLI flags and config files. Blanket `rule = "*"` and bare `symbol = "*"` ignores are rejected with exit
+`2`, `severity = "additive"` overrides are forbidden, critical rules (`PY-MODULE-RAISES-ON-IMPORT`,
+`WHL-EXT-INIT-MISSING`, `WHL-EXT-MODULE-MISSING`, `WHL-PLATFORM-DROPPED`, `TS-REMOVED-ENTRY`) are non-waivable,
+`mode = "demote"` requires both `expires` and `ticket` and emits SARIF `suppressions`, and policy violations, incomplete
+analysis, and worker failures are never waivable. SARIF 2.1.0 declares both `SRCROOT` (NEW side) and `OLDROOT` (OLD
+side, `--sarif-old-root` defaulting to `--sarif-root`), emits `relatedLocations` for OLD declarations, and populates
+`runs[0].properties.policy`.
+
+The first matching row decides for `check`:
 
 | Condition | Exit |
 |---|---|
-| usage error, unreadable input, unrelated packages, downgrade, epoch change | 2 |
-| a worker failure (nothing was compared) | 3 |
-| a finding at or above `--fail-on` not covered by a major release (or any such finding when versions are unknown), or additions in a patch release | 1 |
-| analysis incomplete (unparsable file, limit reached, a part of the input not analysed), whatever the bump | 3 (0 with `--allow-incomplete`) |
+| usage/config error, duplicate key, unreadable input, tamper-pin or package-filter mismatch, unrelated packages, downgrade, epoch change, invalid `--as-of` | 2 |
+| a worker failure (nothing was compared; never waivable) | 3 |
+| a finding at or above `--fail-on` not covered by a major release (or any such finding when versions are unknown), additions in a patch/same-version release, or any `[policy]` violation | 1 |
+| analysis incomplete (unparsable file, limit reached, differing truncated annotation, a part of the input not analysed) without failing findings or policy violations | 3 (0 only with `--allow-incomplete` and `!policy.require_complete`) |
 | otherwise | 0 |
 
-A definite failing finding is reported as `1` even when other parts of the input could not be analysed; the report's
-`complete` field and notes say so.
+A definite failing finding or policy violation is reported as `1` even when other parts of the input could not be
+analysed; the report's `complete` field and notes say so.
 
 ## Inputs and limits
 
-Inputs: a directory, a `.whl`, a `.tar.gz`/`.tgz` (sdist or npm package), a directory of a release's artifacts, or
-`git:<rev>[:<subdir>]` (read with `git` plumbing, an empty environment, no system or global configuration, hooks and
-fsmonitor disabled, every transport forbidden). A tree with a root `package.json` and declaration files and no Python packaging metadata (`pyproject.toml`,
+Inputs: a directory, a `.whl`, a `.tar.gz`/`.tgz` (sdist or npm package), a directory of a release's artifacts, an
+integrity-checked `.spg.json` API surface snapshot (`snapshot:<PATH>[#sha256=<64-hex>]`, capped at 32 MiB with duplicate
+JSON key rejection; embedded `sha256` catches accidental corruption while out-of-band `#sha256=` or
+`--expect-old-sha256` / `--expect-new-sha256` provides CI tamper rejection), or `git:<rev>[:<subdir>]` (read with `git`
+plumbing, an empty environment, no system or global configuration, hooks and fsmonitor disabled, every transport
+forbidden). A tree with a root `package.json` and declaration files and no Python packaging metadata (`pyproject.toml`,
 `setup.py`, `setup.cfg`, `PKG-INFO`, `*.dist-info/METADATA`) is a TypeScript package; Python files in it are not
 analysed; a note says so, and the result is incomplete, since any Python file may be importable (namespace
 packages need no `__init__.py`). Definite TypeScript findings still fail the check. A tree with both is analysed as Python and

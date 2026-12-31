@@ -6,7 +6,7 @@ number you chose is enough. It never imports, builds or runs the code it reads.
 
 ```console
 $ semver-poly-guard check old new
-semver-poly-guard 0.1.0  python
+semver-poly-guard 0.2.0  python
   old  old  (mylib 1.4.0)  2 modules, 1 names
   new  new  (mylib 1.4.1)  2 modules, 1 names
 
@@ -18,6 +18,8 @@ semver-poly-guard 0.1.0  python
 
   1 breaking · 0 semantic · 0 review · 0 additive    analysis complete
   release  needs major, is patch
+  next     recommend 2.0.0
+  drivers  PY-PARAM-REMOVED mylib.client.Client.fetch
   FAIL (exit 1): 1 finding(s) at or above the `semantic` threshold need a major release; this is a patch release
 ```
 
@@ -74,6 +76,7 @@ semver-poly-guard check OLD NEW [--format text|json|sarif|markdown] [--fail-on b
 - a `.whl`;
 - a `.tar.gz`/`.tgz` (an sdist or npm package);
 - a directory with all artifacts of a release (wheels across platforms);
+- a `.spg.json` API surface snapshot, or `snapshot:<PATH>[#sha256=<64-hex>]`;
 - `git:<rev>[:<subdir>]`, a revision of the repository in the current directory (or the one given with `--repo DIR`).
 
 ```console
@@ -85,53 +88,125 @@ semver-poly-guard check zod-4.6.6.tgz zod-4.6.7.tgz --format json
 
 # every wheel of two releases (platform and Python-version coverage, extension exports)
 semver-poly-guard check dist-2.3.0/ dist-2.4.0/
+
+# save an integrity-checked baseline snapshot and compare with an out-of-band SHA-256 tamper pin
+semver-poly-guard snapshot old/ --output baseline.spg.json
+semver-poly-guard check snapshot:baseline.spg.json#sha256=<64-hex> new/
+
+# exact version-range matching, intersection, subset checks, and witness synthesis
+semver-poly-guard range "^1.2.0" ">=1.5.0 <2.0.0" --ecosystem semver --format json
+semver-poly-guard range ">1.0" "<1.0.0.1" --ecosystem pep440 --format json
+
+# sandboxed polyglot dependency resolution and 1-minimal conflict explanation
+semver-poly-guard resolve manifest.json --format json
+
+# validate policy-as-code waivers and expiration dates
+semver-poly-guard policy validate --config semver-poly-guard.toml --as-of 2026-06-30
 ```
 
 Exit codes:
 
 | Code | Meaning |
 |---|---|
-| `0` | pass |
-| `1` | failing findings, or additions in a patch release |
-| `2` | usage or input error |
-| `3` | incomplete analysis (an unparsable file, a limit reached) and no failing finding |
+| `0` | pass (`check`/`policy validate`), match/intersects (`range`), or SAT (`resolve`) |
+| `1` | failing findings, additions in a patch/same-version release, policy violation, disjoint/non-match (`range`), or UNSAT with conflict witness (`resolve`) |
+| `2` | usage, schema, duplicate-key, invalid version/range, tamper-pin mismatch, or unrelated-package error |
+| `3` | incomplete analysis without failing findings or policy violations, worker failure (never waivable), or solver budget exceeded (`resolve`) |
 
-A definite failing finding gives `1` even when the analysis is incomplete; the report says it is incomplete.
-`--allow-incomplete` turns `3` into `0` when nothing else fails. It has no effect when the analysis worker itself
-failed.
+A definite failing finding or policy violation gives `1` even when the analysis is incomplete; the report's `complete`
+field and notes say so. `--allow-incomplete` turns `3` into `0` when nothing else fails and `[policy] require_complete`
+is not enabled. Worker failures always exit `3`.
 
-Versions come from package metadata, or from `--old-version`/`--new-version`. For versions below 1.0, the default
-treats `0.y` as the major version (`--pre1 minor-is-major`, the Cargo convention). `--pre1 anything-goes` follows
-SemVer item 4 instead.
+Versions come from package metadata, or from `--old-version`/`--new-version`. Reports also compute a minimal monotonic
+`recommended_version` and up to five `bump_drivers` (omitted when `--fail-on never` hides breaking/semantic findings).
+For versions below 1.0, the default treats `0.y` as the major version (`--pre1 minor-is-major`, the Cargo convention).
+`--pre1 anything-goes` follows SemVer item 4 instead; recommendations never automatically cross `1.0.0` from `0.x`.
 
-### Configuration
+### API surface snapshots and threat model
 
-`semver-poly-guard.toml` (passed with `--config`) holds defaults and reviewed exceptions. Each exception needs a
-reason. Ignored findings are still listed in the report, as ignored.
+`semver-poly-guard snapshot <INPUT> --output baseline.spg.json` extracts an API surface inside the bounded worker and
+writes a schema-v1 JSON snapshot containing a canonical FIPS 180-4 `sha256` digest over
+`(schema_version, ecosystem, package, version, options, surfaces)`.
+
+- **Accidental corruption vs. tampering:** the embedded `sha256` field is unkeyed and stored in the same file, so it
+  detects accidental corruption, truncation, or uncoordinated edits, but does not by itself prevent an adversary with
+  write access to the snapshot file from editing `surfaces` and recomputing `sha256`.
+- **Out-of-band tamper pinning:** in CI, bind the baseline digest outside the snapshot file via
+  `snapshot:<PATH>#sha256=<64-hex>` or `--expect-old-sha256 <HEX>` / `--expect-new-sha256 <HEX>`. Duplicate JSON keys,
+  mismatched metadata, and mismatched `--package` extraction filters are rejected with exit `2`.
+
+### Version range algebra and polyglot constraint solver
+
+- `semver-poly-guard range` implements separated `semver` (node-semver: bare `1.2.3` is exact, `||` OR, whitespace AND,
+  hyphens), `cargo` (bare `1.2.3` is caret, comma AND), and `pep440` (PEP 440 / `packaging` 25.0 semantics including
+  whole-`base_version` exclusions on `<`/`>`, `!=` pre-release exclusion, local labels, `~=`, `.*`, `===`, and dense
+  witness synthesis such as `>1.0` ∩ `<1.0.0.1` -> `1.0.0.0.1`), bounded by anti-DoS byte, clause, and interval caps.
+- `semver-poly-guard resolve` runs inside the bounded worker (`RLIMIT_CPU`, `RLIMIT_AS`, wall-clock deadline, process
+  group kill). It grounds mixed `semver`/`cargo`/`pep440` manifests linearly with auxiliary range literals (one ternary
+  clause per incompatibility), computes a heuristic-independent lexicographic-max assignment derived from fixed choices
+  (forcing unreached packages inactive), and extracts sound selector-literal 1-minimal UNSAT cores (MUS) on conflicts.
+
+### Configuration and policy-as-code governance
+
+`semver-poly-guard.toml` (passed with `--config`) holds defaults, `[policy]` gates, `[[rule_override]]` promotions or
+expiring demotions, and reviewed `[[ignore]]` exceptions. When CLI flags and the config file disagree, **the stricter
+setting wins** (`review > semantic > breaking > never`, `minor-is-major > anything-goes`, logical OR on boolean policy
+gates, minimum on `max_ignored`, and `require_complete` overriding `--allow-incomplete`).
 
 ```toml
 fail_on = "semantic"
 pre1 = "minor-is-major"
 
-[[ignore]]
+[policy]
+require_complete = true
+deny_expired_ignores = true
+deny_unused_ignores = false
+deny_wildcard_ignores = false
+require_expires = false
+require_ticket = false
+max_review = 5
+
+[[rule_override]]
 rule = "PY-REMOVED-EXPORT"
-symbol = "mylib.compat.*"
+severity = "breaking"
+mode = "promote"                # default: promote (never lowers); mode = "demote" requires expires + ticket
+reason = "treat conditional removals as hard breaks"
+
+[[ignore]]
+rule = "PY-REMOVED-EXPORT"      # concrete rule id required (wildcard "*" is rejected)
+symbol = "mylib.compat.*"       # concrete symbol or non-empty prefix ending in "*" (bare "*" is rejected)
 reason = "compat shims announced for removal in 2.2"
+expires = "2026-12-31"
+ticket = "API-204"
 ```
+
+Critical rules (`PY-MODULE-RAISES-ON-IMPORT`, `WHL-EXT-INIT-MISSING`, `WHL-EXT-MODULE-MISSING`,
+`WHL-PLATFORM-DROPPED`, `TS-REMOVED-ENTRY`) cannot be ignored or demoted, `severity = "additive"` overrides are
+forbidden, and policy violations, incomplete analysis, and worker failures are never waivable.
+
+### Breaking hardenings in v0.2.0
+
+- **Strict SemVer 2.0 validation:** TypeScript / SemVer version strings now enforce strict SemVer 2.0.0 BNF (rejecting
+  leading zeros such as `01.2.3` or `1.0.0-01`, empty or invalid build metadata such as `1.0.0+` or `2.0.0+bad!!`,
+  repeated `v` prefixes, and empty pre-release identifiers). Numeric identifiers are bounded to `u64`.
+- **Blanket wildcard ignores rejected:** `[[ignore]]` entries with `rule = "*"` or bare `symbol = "*"` are now rejected
+  with exit `2`; name concrete rules and either exact symbols or non-empty prefixes (e.g. `mylib.compat.*`).
 
 ### Continuous integration
 
 There are three machine-readable report formats:
 
-- JSON, which is stable for scripting.
-- SARIF, for upload to code scanning. Set `--sarif-root` to the package's directory inside the repository.
+- JSON, which is stable for scripting (with additive `recommended_version`, `bump_drivers`, `as_of`, and policy fields).
+- SARIF 2.1.0, for upload to code scanning. Declares both `SRCROOT` (NEW side, `--sarif-root`) and `OLDROOT` (OLD side,
+  `--sarif-old-root`, defaulting to `--sarif-root`), emits `relatedLocations` pointing to OLD declarations, records
+  ignored findings and active demotions under SARIF `suppressions`, and reports policy status in `properties.policy`.
 - Markdown, for a pull-request comment.
 
 ```console
 semver-poly-guard check git:"$(git describe --tags --abbrev=0)" . --format sarif --sarif-root python/ > spg.sarif
 ```
 
-Run the standalone CLI directly in your local environment or CI runner; for full repository verification, run
+Run the standalone CLI directly in your local environment or CI runner; for full offline repository verification, run
 `scripts/verify.sh`.
 
 ## How it works
@@ -157,8 +232,22 @@ surfaces are then compared:
 - **Wheels** are matched by tag for each environment, and the export tables of extension modules are read from
   the ELF, Mach-O and PE files.
 
-The comparison runs in a worker process with limits on CPU, memory, wall-clock time and output size. A hostile or
-pathological input ends in an incomplete result, never a hang or a crash of the caller.
+The comparison runs in a worker process with limits on CPU, memory, wall-clock time and output size. In addition,
+TypeScript generic expansion enforces pre-allocation depth/node caps and a whole-comparison assignability step budget
+(1,000,000 steps across all checks), Python alias lowering breaks recursive alias re-entry into nominal references while
+bounding per-annotation expansion with SHA-256 content-fingerprinted truncation markers resolved at diff time, and
+`resolve` enforces grounding and search budgets inside the same worker sandbox. A hostile or pathological input ends in
+a bounded incomplete or budget-exceeded result, never a hang or a crash of the caller.
+
+### Solver, range algebra, and snapshot benchmarks (v0.2.0)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/v02-solver-dark.svg">
+  <img alt="v0.2.0 release benchmark: range algebra throughput, chained degenerate-diamond CDCL scaling up to D=48, and SHA-256 snapshot diff latencies" src="assets/v02-solver-light.svg">
+</picture>
+
+Generated offline from `cargo run --release --example solver_bench -- --json` and `scripts/render_v02_plates.py` on an
+x86_64 Linux host (16 logical CPUs, median of 5 runs after warm-up).
 
 ## Results
 
@@ -260,9 +349,10 @@ the development set, earlier builds of this release measured a p95 of 930 ms at 
 ## Development
 
 ```console
-scripts/verify.sh     # fmt, clippy -D warnings and tests on the MSRV and stable, release build, oracles
-scripts/security.sh   # gitleaks, cargo-audit, cargo-deny
-scripts/oracle.sh     # consumer fixtures type-checked with pyright and tsc (5.0.4, 5.9.3; bundler, node16 ESM and CommonJS, node10)
+scripts/verify.sh                          # offline-first (SPG_OFFLINE=1): fmt, clippy -D warnings, MSRV + stable tests, CPython 3.12 & 3.13 oracle, rules drift, solver_bench
+SPG_NETWORK_ORACLES=1 scripts/verify.sh    # also run pinned pyright + tsc consumer oracle
+scripts/security.sh                        # gitleaks, cargo-audit, cargo-deny
+scripts/oracle.sh                          # fail-closed consumer fixtures type-checked with pyright and tsc (5.0.4, 5.9.3; bundler, node16 ESM and CommonJS, node10)
 scripts/backtest.py corpus/cases.toml out.json --bin target/release/semver-poly-guard --bench 5
 ```
 

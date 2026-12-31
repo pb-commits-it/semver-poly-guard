@@ -22,6 +22,9 @@ fn collect_files_recursive(dir: &Path, out: &mut Vec<PathBuf>) {
         .collect();
     entries.sort();
     for path in entries {
+        if path.file_name().is_some_and(|n| n == ".git") {
+            continue;
+        }
         let meta = fs::symlink_metadata(&path).unwrap_or_else(|e| panic!("symlink_metadata {}: {e}", path.display()));
         if meta.file_type().is_dir() {
             collect_files_recursive(&path, out);
@@ -38,6 +41,9 @@ fn collect_top_level_files(dir: &Path, out: &mut Vec<PathBuf>) {
         .collect();
     entries.sort();
     for path in entries {
+        if path.file_name().is_some_and(|n| n == ".git") {
+            continue;
+        }
         let meta = fs::symlink_metadata(&path).unwrap_or_else(|e| panic!("symlink_metadata {}: {e}", path.display()));
         if meta.file_type().is_file() {
             out.push(path);
@@ -141,8 +147,11 @@ fn no_github_actions_or_composite_action_files() {
     if root.join("docs").is_dir() {
         collect_top_level_files(&root.join("docs"), &mut files);
     }
-    for dir in ["scripts", "src", "tests"] {
-        collect_files_recursive(&root.join(dir), &mut files);
+    for dir in ["examples", "scripts", "src", "tests"] {
+        let p = root.join(dir);
+        if p.is_dir() {
+            collect_files_recursive(&p, &mut files);
+        }
     }
 
     let forbidden_refs = [
@@ -365,4 +374,44 @@ fn third_party_notices_covers_all_vendored_artifacts() {
         let rel = rel_slash(&root, &path);
         assert!(notices.contains(&rel), "THIRD_PARTY_NOTICES.md must reference `{rel}`");
     }
+}
+
+#[test]
+fn strict_top_level_tree_allowlist_when_enabled() {
+    if std::env::var("SPG_STRICT_TREE").as_deref() != Ok("1") {
+        return;
+    }
+    let root = repo_root();
+    let mut actual: Vec<String> = fs::read_dir(&root)
+        .unwrap_or_else(|e| panic!("read_dir {}: {e}", root.display()))
+        .map(|entry| entry.expect("dir entry").file_name().to_string_lossy().into_owned())
+        .filter(|name| name != ".git")
+        .collect();
+    actual.sort();
+    let mut expected: Vec<String> = [
+        ".gitignore",
+        ".gitleaks.toml",
+        "Cargo.lock",
+        "Cargo.toml",
+        "LICENSE",
+        "README.md",
+        "THIRD_PARTY_NOTICES.md",
+        "assets",
+        "corpus",
+        "deny.toml",
+        "docs",
+        "examples",
+        "rustfmt.toml",
+        "scripts",
+        "src",
+        "tests",
+    ]
+    .into_iter()
+    .map(String::from)
+    .collect();
+    expected.sort();
+    assert_eq!(
+        actual, expected,
+        "SPG_STRICT_TREE=1 top-level entries do not match public allowlist"
+    );
 }
