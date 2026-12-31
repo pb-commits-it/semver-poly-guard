@@ -152,6 +152,13 @@ pub fn render(r: &Report, o: TextOptions) -> String {
             }
         }
     }
+    if let Some(rec) = &r.recommended_version {
+        let _ = writeln!(out, "  next     recommend {}", clean(rec));
+    }
+    if !r.bump_drivers.is_empty() {
+        let joined: Vec<String> = r.bump_drivers.iter().map(|d| clean(d)).collect();
+        let _ = writeln!(out, "  drivers  {}", joined.join(", "));
+    }
     let status = match r.exit_code {
         0 => p.wrap("1;32", "PASS"),
         3 => p.wrap("1;33", "INCOMPLETE"),

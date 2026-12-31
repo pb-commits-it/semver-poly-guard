@@ -74,6 +74,13 @@ pub fn render(r: &Report) -> String {
             format!("{act:?}").to_lowercase()
         );
     }
+    if let Some(rec) = &r.recommended_version {
+        let _ = writeln!(out, "\nRecommended next version: {}.", code(rec));
+    }
+    if !r.bump_drivers.is_empty() {
+        let list: Vec<String> = r.bump_drivers.iter().map(|d| code(d)).collect();
+        let _ = writeln!(out, "\nBump drivers: {}.", list.join(", "));
+    }
     let shown: Vec<_> = r.findings.iter().filter(|f| f.severity != Severity::Additive).collect();
     if !shown.is_empty() {
         let _ = writeln!(

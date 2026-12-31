@@ -114,6 +114,8 @@ pub fn render(r: &Report, root: &str) -> String {
                 "verdict": r.verdict,
                 "requiredBump": r.required_bump,
                 "actualBump": r.actual_bump,
+                "recommendedVersion": r.recommended_version,
+                "bumpDrivers": r.bump_drivers,
             },
         }],
     });

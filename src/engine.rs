@@ -60,6 +60,10 @@ pub struct CheckOptions {
     pub repo: Option<String>,
     /// Reviewed exceptions from the configuration file.
     pub ignores: Vec<crate::config::Ignore>,
+    /// Out-of-band SHA-256 tamper pin expected for an OLD snapshot input.
+    pub expect_old_sha256: Option<String>,
+    /// Out-of-band SHA-256 tamper pin expected for a NEW snapshot input.
+    pub expect_new_sha256: Option<String>,
 }
 
 impl Default for CheckOptions {
@@ -75,6 +79,8 @@ impl Default for CheckOptions {
             pre1: Pre1::MinorIsMajor,
             repo: None,
             ignores: Vec::new(),
+            expect_old_sha256: None,
+            expect_new_sha256: None,
         }
     }
 }
@@ -139,6 +145,12 @@ pub struct Report {
     pub required_bump: Option<Bump>,
     /// Release kind between the two versions, when both are known.
     pub actual_bump: Option<Bump>,
+    /// Minimal monotonic recommended next version derived from OLD and `required_bump`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recommended_version: Option<String>,
+    /// Up to 5 deterministic `"<RULE> <symbol>"` findings that drove `required_bump`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bump_drivers: Vec<String>,
     /// Pre-1.0 policy used.
     pub pre1: Pre1,
     /// Findings removed by reviewed exceptions in the configuration file.
@@ -185,6 +197,13 @@ pub enum InputKind {
     ArtifactSet(Vec<std::path::PathBuf>),
     /// `git:<rev>[:<subdir>]`.
     Git(String, Option<String>),
+    /// Integrity-checked API surface snapshot (`.spg.json` or `snapshot:<PATH>[#sha256=<HEX>]`).
+    Snapshot {
+        /// Path to the snapshot file.
+        path: std::path::PathBuf,
+        /// Optional inline `#sha256=<HEX>` tamper pin.
+        expected_sha256: Option<String>,
+    },
 }
 
 fn file_name(p: &Path) -> String {
@@ -195,6 +214,9 @@ fn file_name(p: &Path) -> String {
 
 /// Classify an input path.
 pub fn classify(input: &str) -> Result<InputKind, InputError> {
+    if let Some((path, expected_sha256)) = crate::snapshot::parse_snapshot_spec(input)? {
+        return Ok(InputKind::Snapshot { path, expected_sha256 });
+    }
     if let Some((rev, sub)) = crate::gitsrc::parse_spec(input) {
         return Ok(InputKind::Git(rev, sub));
     }
@@ -225,6 +247,12 @@ pub fn classify(input: &str) -> Result<InputKind, InputError> {
         return Ok(InputKind::Dir);
     }
     let name = file_name(p);
+    if name.ends_with(".spg.json") {
+        return Ok(InputKind::Snapshot {
+            path: p.to_path_buf(),
+            expected_sha256: None,
+        });
+    }
     if name.ends_with(".whl") {
         return Ok(InputKind::Wheel(name));
     }
@@ -232,7 +260,7 @@ pub fn classify(input: &str) -> Result<InputKind, InputError> {
         return Ok(InputKind::Tarball);
     }
     Err(InputError::Invalid(format!(
-        "{input}: unsupported input (expected a directory, a .whl, a .tar.gz/.tgz, or a directory of release artifacts)"
+        "{input}: unsupported input (expected a directory, a .whl, a .tar.gz/.tgz, a .spg.json snapshot, or a directory of release artifacts)"
     )))
 }
 
@@ -245,6 +273,7 @@ pub fn load(input: &str, limits: &Limits, repo: Option<&str>) -> Result<Tree, In
         InputKind::Wheel(_) => crate::archive::read_zip(p, limits),
         InputKind::Tarball => crate::archive::read_targz(p, limits, true),
         InputKind::ArtifactSet(_) => Err(InputError::Invalid(format!("{input}: is a directory of artifacts"))),
+        InputKind::Snapshot { .. } => Err(InputError::Invalid(format!("{input}: is an API surface snapshot"))),
     }
 }
 
@@ -315,6 +344,10 @@ pub fn extract_local(
 ) -> Result<Vec<(Consumer, Surface)>, InputError> {
     let limits = Limits::default();
     let kind = classify(input)?;
+    if let InputKind::Snapshot { path, expected_sha256 } = &kind {
+        let snap = crate::snapshot::SurfaceSnapshot::load(path, expected_sha256.as_deref())?;
+        return Ok(snap.surfaces);
+    }
     let (tree, wheel) = match &kind {
         InputKind::ArtifactSet(paths) => {
             let mut artifacts = Vec::new();
@@ -551,16 +584,64 @@ impl From<InputError> for CheckError {
     }
 }
 
-type SideResult = Result<Vec<(Consumer, Surface)>, Result<WorkerFailure, InputError>>;
+type SideResult =
+    Result<(Vec<(Consumer, Surface)>, Option<crate::snapshot::SnapshotOptions>), Result<WorkerFailure, InputError>>;
 
-fn extract_side(input: &str, opts: &CheckOptions) -> SideResult {
-    if !opts.isolate {
-        return extract_local(input, opts.packages.clone(), opts.repo.as_deref()).map_err(Err);
+enum PreparedInput {
+    Live(String),
+    Snapshot {
+        path: std::path::PathBuf,
+        expected_sha256: Option<String>,
+    },
+}
+
+fn prepare_side_input(input: &str, expect_flag: Option<&str>, flag_name: &str) -> Result<PreparedInput, CheckError> {
+    let kind = classify(input)?;
+    match kind {
+        InputKind::Snapshot { path, expected_sha256 } => {
+            let flag_pin = expect_flag.map(crate::snapshot::parse_sha256_pin).transpose()?;
+            let effective_pin = match (expected_sha256, flag_pin) {
+                (Some(a), Some(b)) if a != b => {
+                    return Err(CheckError::Input(InputError::Invalid(format!(
+                        "{flag_name} ({b}) conflicts with inline #sha256= pin ({a}) on {input}"
+                    ))));
+                }
+                (a, b) => a.or(b),
+            };
+            Ok(PreparedInput::Snapshot {
+                path,
+                expected_sha256: effective_pin,
+            })
+        }
+        _ => {
+            if expect_flag.is_some() {
+                return Err(CheckError::Input(InputError::Invalid(format!(
+                    "{flag_name} requires a snapshot input (.spg.json or snapshot:<PATH>)"
+                ))));
+            }
+            Ok(PreparedInput::Live(input.to_string()))
+        }
     }
-    match crate::isolate::run(input, &worker_args(opts), opts.budget) {
-        Ok(WorkerReply::Ok(s)) => Ok(s),
-        Ok(WorkerReply::InputError(e)) => Err(Err(InputError::Invalid(e))),
-        Err(f) => Err(Ok(f)),
+}
+
+fn extract_side(prep: &PreparedInput, opts: &CheckOptions) -> SideResult {
+    match prep {
+        PreparedInput::Snapshot { path, expected_sha256 } => {
+            let snap = crate::snapshot::SurfaceSnapshot::load(path, expected_sha256.as_deref()).map_err(Err)?;
+            Ok((snap.surfaces, Some(snap.options)))
+        }
+        PreparedInput::Live(input) => {
+            if !opts.isolate {
+                return extract_local(input, opts.packages.clone(), opts.repo.as_deref())
+                    .map(|s| (s, None))
+                    .map_err(Err);
+            }
+            match crate::isolate::run(input, &worker_args(opts), opts.budget) {
+                Ok(WorkerReply::Ok(s)) => Ok((s, None)),
+                Ok(WorkerReply::InputError(e)) => Err(Err(InputError::Invalid(e))),
+                Err(f) => Err(Ok(f)),
+            }
+        }
     }
 }
 
@@ -576,14 +657,16 @@ fn empty_side(input: &str) -> Side {
 
 /// Compare two inputs.
 pub fn check(old_input: &str, new_input: &str, opts: &CheckOptions) -> Result<Report, CheckError> {
+    let old_prep = prepare_side_input(old_input, opts.expect_old_sha256.as_deref(), "--expect-old-sha256")?;
+    let new_prep = prepare_side_input(new_input, opts.expect_new_sha256.as_deref(), "--expect-new-sha256")?;
     let (old_res, new_res) = std::thread::scope(|s| {
         // Parsers recurse: give each side a large stack in addition to the nesting pre-scan.
         let big = || std::thread::Builder::new().stack_size(256 << 20);
         let o = big()
-            .spawn_scoped(s, || extract_side(old_input, opts))
+            .spawn_scoped(s, || extract_side(&old_prep, opts))
             .expect("spawn extraction thread");
         let n = big()
-            .spawn_scoped(s, || extract_side(new_input, opts))
+            .spawn_scoped(s, || extract_side(&new_prep, opts))
             .expect("spawn extraction thread");
         (
             o.join()
@@ -592,7 +675,7 @@ pub fn check(old_input: &str, new_input: &str, opts: &CheckOptions) -> Result<Re
                 .unwrap_or_else(|_| Err(Ok(WorkerFailure("extraction thread panicked".into())))),
         )
     });
-    let (old_s, new_s) = match (old_res, new_res) {
+    let ((old_s, old_snap_opts), (new_s, new_snap_opts)) = match (old_res, new_res) {
         (Err(Err(e)), _) | (_, Err(Err(e))) => return Err(CheckError::Input(e)),
         (Ok(o), Ok(n)) => (o, n),
         (o, n) => {
@@ -618,6 +701,32 @@ pub fn check(old_input: &str, new_input: &str, opts: &CheckOptions) -> Result<Re
             return Ok(r);
         }
     };
+    let cli_pkgs = crate::snapshot::normalise_packages(&opts.packages);
+    match (&old_snap_opts, &new_snap_opts) {
+        (Some(oo), Some(no)) => {
+            let op = crate::snapshot::normalise_packages(&oo.packages);
+            let np = crate::snapshot::normalise_packages(&no.packages);
+            if op != np {
+                return Err(CheckError::Input(InputError::Invalid(format!(
+                    "snapshot package filters do not match (OLD={op:?}, NEW={np:?})"
+                ))));
+            }
+            if cli_pkgs.is_some() && cli_pkgs != op {
+                return Err(CheckError::Input(InputError::Invalid(format!(
+                    "--package filter ({cli_pkgs:?}) does not match snapshot options.packages ({op:?})"
+                ))));
+            }
+        }
+        (Some(so), None) | (None, Some(so)) => {
+            let sp = crate::snapshot::normalise_packages(&so.packages);
+            if sp != cli_pkgs {
+                return Err(CheckError::Input(InputError::Invalid(format!(
+                    "snapshot options.packages ({sp:?}) does not match comparison --package filter ({cli_pkgs:?})"
+                ))));
+            }
+        }
+        (None, None) => {}
+    }
     if let (Some((_, ots)), Some((_, nts))) = (
         old_s.iter().find(|(c, _)| *c == Consumer::TsTypes),
         new_s.iter().find(|(c, _)| *c == Consumer::TsTypes),
@@ -699,15 +808,27 @@ pub fn check(old_input: &str, new_input: &str, opts: &CheckOptions) -> Result<Re
     if let Some(v) = &opts.new_version {
         new_side.version = Some(v.clone());
     }
-    let actual = match (&old_side.version, &new_side.version) {
+    let (actual, old_parsed) = match (&old_side.version, &new_side.version) {
         (Some(a), Some(b)) => {
             let va = Version::pep440(a).map_err(CheckError::Version)?;
             let vb = Version::pep440(b).map_err(CheckError::Version)?;
-            Some(actual_bump(&va, &vb, opts.pre1).map_err(CheckError::Version)?)
+            let bump = actual_bump(&va, &vb, opts.pre1).map_err(CheckError::Version)?;
+            (Some(bump), Some(va))
         }
-        _ => None,
+        (Some(a), None) => (None, Version::pep440(a).ok()),
+        _ => (None, None),
     };
-    let mut r = finish_with_bump("python", old_side, new_side, findings, complete, notes, opts, actual);
+    let mut r = finish_with_bump(
+        "python",
+        old_side,
+        new_side,
+        findings,
+        complete,
+        notes,
+        opts,
+        actual,
+        old_parsed.as_ref(),
+    );
     r.ignored = ignored;
     Ok(r)
 }
@@ -747,13 +868,15 @@ fn check_ts(
     if let Some(v) = &opts.new_version {
         new_side.version = Some(v.clone());
     }
-    let actual = match (&old_side.version, &new_side.version) {
+    let (actual, old_parsed) = match (&old_side.version, &new_side.version) {
         (Some(a), Some(b)) => {
             let va = Version::semver(a).map_err(CheckError::Version)?;
             let vb = Version::semver(b).map_err(CheckError::Version)?;
-            Some(actual_bump(&va, &vb, opts.pre1).map_err(CheckError::Version)?)
+            let bump = actual_bump(&va, &vb, opts.pre1).map_err(CheckError::Version)?;
+            (Some(bump), Some(va))
         }
-        _ => None,
+        (Some(a), None) => (None, Version::semver(a).ok()),
+        _ => (None, None),
     };
     let mut r = finish_with_bump(
         "typescript",
@@ -764,6 +887,7 @@ fn check_ts(
         notes,
         opts,
         actual,
+        old_parsed.as_ref(),
     );
     r.ignored = ignored;
     Ok(r)
@@ -804,7 +928,7 @@ fn finish(
     notes: Vec<String>,
     opts: &CheckOptions,
 ) -> Report {
-    finish_with_bump(language, old, new, findings, complete, notes, opts, None)
+    finish_with_bump(language, old, new, findings, complete, notes, opts, None, None)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -817,6 +941,7 @@ fn finish_with_bump(
     notes: Vec<String>,
     opts: &CheckOptions,
     actual: Option<Bump>,
+    old_ver: Option<&Version>,
 ) -> Report {
     let mut counts = Counts::default();
     for f in &findings {
@@ -834,6 +959,27 @@ fn finish_with_bump(
         Bump::Minor
     } else {
         Bump::Patch
+    };
+    let bump_drivers: Vec<String> = match required {
+        Bump::Major => findings
+            .iter()
+            .filter(|f| opts.fail_on.hits(f.severity))
+            .take(5)
+            .map(|f| format!("{} {}", f.rule, f.symbol))
+            .collect(),
+        Bump::Minor => findings
+            .iter()
+            .filter(|f| f.severity == Severity::Additive)
+            .take(5)
+            .map(|f| format!("{} {}", f.rule, f.symbol))
+            .collect(),
+        Bump::Patch | Bump::None => Vec::new(),
+    };
+    let suppress_rec = opts.fail_on == FailOn::Never && (counts.breaking + counts.semantic > 0);
+    let recommended_version = if suppress_rec {
+        None
+    } else {
+        old_ver.and_then(|va| crate::version::recommend_next(va, required, opts.pre1, language == "python"))
     };
     let bump_desc = |b: Bump| format!("{b:?}").to_lowercase();
     let (exit_code, verdict) = match actual {
@@ -884,6 +1030,8 @@ fn finish_with_bump(
     );
     r.required_bump = Some(required);
     r.actual_bump = actual;
+    r.recommended_version = recommended_version;
+    r.bump_drivers = bump_drivers;
     r
 }
 
@@ -918,6 +1066,8 @@ fn finish_report(
         verdict,
         required_bump: None,
         actual_bump: None,
+        recommended_version: None,
+        bump_drivers: Vec::new(),
         pre1: opts.pre1,
         ignored: Vec::new(),
     }

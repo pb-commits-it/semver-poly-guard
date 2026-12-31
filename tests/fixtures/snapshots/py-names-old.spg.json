@@ -1,0 +1,907 @@
+{
+  "schema_version": 1,
+  "tool": "semver-poly-guard 0.1.0",
+  "ecosystem": "python",
+  "package": null,
+  "version": null,
+  "options": {},
+  "surfaces": [
+    [
+      "py-runtime",
+      {
+        "lang": "Python",
+        "package": null,
+        "version": null,
+        "modules": {
+          "pkg": {
+            "path": "pkg",
+            "file": "pkg/__init__.py",
+            "exports": {
+              "Engine": {
+                "kind": {
+                  "Class": {
+                    "kind": "Class",
+                    "type_params": [],
+                    "bases": [],
+                    "members": {},
+                    "ctor": null,
+                    "is_abstract": false,
+                    "total": true,
+                    "open": false,
+                    "mro": [],
+                    "external_base": false,
+                    "ctor_owner": ""
+                  }
+                },
+                "loc": {
+                  "file": "pkg/__init__.py",
+                  "line": 7,
+                  "col": 1
+                },
+                "canonical": "pkg.core.Engine",
+                "origin": "InternalImport",
+                "avail": {
+                  "certain": 262143,
+                  "possible": 262143
+                }
+              },
+              "VERSION": {
+                "kind": {
+                  "Variable": {
+                    "ty": null,
+                    "readonly": false
+                  }
+                },
+                "loc": {
+                  "file": "pkg/__init__.py",
+                  "line": 16,
+                  "col": 1
+                },
+                "canonical": "pkg.VERSION",
+                "origin": "Defined",
+                "avail": {
+                  "certain": 262143,
+                  "possible": 262143
+                }
+              },
+              "helper": {
+                "kind": {
+                  "Function": {
+                    "sigs": [
+                      {
+                        "type_params": [],
+                        "params": [],
+                        "ret": null,
+                        "loc": {
+                          "file": "pkg/core.py",
+                          "line": 5,
+                          "col": 5
+                        }
+                      }
+                    ],
+                    "is_async": false,
+                    "opaque_decorator": null
+                  }
+                },
+                "loc": {
+                  "file": "pkg/__init__.py",
+                  "line": 7,
+                  "col": 1
+                },
+                "canonical": "pkg.core.helper",
+                "origin": "InternalImport",
+                "avail": {
+                  "certain": 262143,
+                  "possible": 262143
+                }
+              },
+              "old_only": {
+                "kind": {
+                  "Function": {
+                    "sigs": [
+                      {
+                        "type_params": [],
+                        "params": [],
+                        "ret": null,
+                        "loc": {
+                          "file": "pkg/__init__.py",
+                          "line": 11,
+                          "col": 9
+                        }
+                      }
+                    ],
+                    "is_async": false,
+                    "opaque_decorator": null
+                  }
+                },
+                "loc": {
+                  "file": "pkg/__init__.py",
+                  "line": 11,
+                  "col": 9
+                },
+                "canonical": "pkg.old_only",
+                "origin": "Defined",
+                "avail": {
+                  "certain": 511,
+                  "possible": 511
+                }
+              },
+              "path": {
+                "kind": {
+                  "External": "os.path"
+                },
+                "loc": {
+                  "file": "pkg/__init__.py",
+                  "line": 3,
+                  "col": 1
+                },
+                "canonical": "os.path",
+                "origin": "ExternalImport",
+                "avail": {
+                  "certain": 262143,
+                  "possible": 262143
+                }
+              },
+              "shim": {
+                "kind": {
+                  "Function": {
+                    "sigs": [
+                      {
+                        "type_params": [],
+                        "params": [],
+                        "ret": null,
+                        "loc": {
+                          "file": "pkg/_compat.py",
+                          "line": 1,
+                          "col": 5
+                        }
+                      }
+                    ],
+                    "is_async": false,
+                    "opaque_decorator": null
+                  }
+                },
+                "loc": {
+                  "file": "pkg/__init__.py",
+                  "line": 6,
+                  "col": 1
+                },
+                "canonical": "pkg._compat.shim",
+                "origin": "InternalImport",
+                "avail": {
+                  "certain": 262143,
+                  "possible": 262143
+                }
+              },
+              "sys": {
+                "kind": {
+                  "Module": "sys"
+                },
+                "loc": {
+                  "file": "pkg/__init__.py",
+                  "line": 2,
+                  "col": 1
+                },
+                "canonical": "sys",
+                "origin": "ExternalImport",
+                "avail": {
+                  "certain": 262143,
+                  "possible": 262143
+                }
+              }
+            },
+            "dynamic_getattr": false,
+            "open": false,
+            "raises": {
+              "certain": 0,
+              "possible": 0
+            },
+            "all": [
+              "Engine",
+              "VERSION",
+              "helper",
+              "shim"
+            ]
+          },
+          "pkg.core": {
+            "path": "pkg.core",
+            "file": "pkg/core.py",
+            "exports": {
+              "Engine": {
+                "kind": {
+                  "Class": {
+                    "kind": "Class",
+                    "type_params": [],
+                    "bases": [],
+                    "members": {},
+                    "ctor": null,
+                    "is_abstract": false,
+                    "total": true,
+                    "open": false,
+                    "mro": [],
+                    "external_base": false,
+                    "ctor_owner": ""
+                  }
+                },
+                "loc": {
+                  "file": "pkg/core.py",
+                  "line": 1,
+                  "col": 7
+                },
+                "canonical": "pkg.core.Engine",
+                "origin": "Defined",
+                "avail": {
+                  "certain": 262143,
+                  "possible": 262143
+                }
+              },
+              "helper": {
+                "kind": {
+                  "Function": {
+                    "sigs": [
+                      {
+                        "type_params": [],
+                        "params": [],
+                        "ret": null,
+                        "loc": {
+                          "file": "pkg/core.py",
+                          "line": 5,
+                          "col": 5
+                        }
+                      }
+                    ],
+                    "is_async": false,
+                    "opaque_decorator": null
+                  }
+                },
+                "loc": {
+                  "file": "pkg/core.py",
+                  "line": 5,
+                  "col": 5
+                },
+                "canonical": "pkg.core.helper",
+                "origin": "Defined",
+                "avail": {
+                  "certain": 262143,
+                  "possible": 262143
+                }
+              },
+              "kept": {
+                "kind": {
+                  "Function": {
+                    "sigs": [
+                      {
+                        "type_params": [],
+                        "params": [],
+                        "ret": null,
+                        "loc": {
+                          "file": "pkg/core.py",
+                          "line": 9,
+                          "col": 5
+                        }
+                      }
+                    ],
+                    "is_async": false,
+                    "opaque_decorator": null
+                  }
+                },
+                "loc": {
+                  "file": "pkg/core.py",
+                  "line": 9,
+                  "col": 5
+                },
+                "canonical": "pkg.core.kept",
+                "origin": "Defined",
+                "avail": {
+                  "certain": 262143,
+                  "possible": 262143
+                }
+              }
+            },
+            "dynamic_getattr": false,
+            "open": false,
+            "raises": {
+              "certain": 0,
+              "possible": 0
+            },
+            "all": null
+          },
+          "pkg.lazy": {
+            "path": "pkg.lazy",
+            "file": "pkg/lazy.py",
+            "exports": {
+              "a": {
+                "kind": {
+                  "Function": {
+                    "sigs": [
+                      {
+                        "type_params": [],
+                        "params": [],
+                        "ret": null,
+                        "loc": {
+                          "file": "pkg/lazy.py",
+                          "line": 1,
+                          "col": 5
+                        }
+                      }
+                    ],
+                    "is_async": false,
+                    "opaque_decorator": null
+                  }
+                },
+                "loc": {
+                  "file": "pkg/lazy.py",
+                  "line": 1,
+                  "col": 5
+                },
+                "canonical": "pkg.lazy.a",
+                "origin": "Defined",
+                "avail": {
+                  "certain": 262143,
+                  "possible": 262143
+                }
+              },
+              "b": {
+                "kind": {
+                  "Function": {
+                    "sigs": [
+                      {
+                        "type_params": [],
+                        "params": [],
+                        "ret": null,
+                        "loc": {
+                          "file": "pkg/lazy.py",
+                          "line": 5,
+                          "col": 5
+                        }
+                      }
+                    ],
+                    "is_async": false,
+                    "opaque_decorator": null
+                  }
+                },
+                "loc": {
+                  "file": "pkg/lazy.py",
+                  "line": 5,
+                  "col": 5
+                },
+                "canonical": "pkg.lazy.b",
+                "origin": "Defined",
+                "avail": {
+                  "certain": 262143,
+                  "possible": 262143
+                }
+              }
+            },
+            "dynamic_getattr": false,
+            "open": false,
+            "raises": {
+              "certain": 0,
+              "possible": 0
+            },
+            "all": null
+          },
+          "pkg.legacy": {
+            "path": "pkg.legacy",
+            "file": "pkg/legacy.py",
+            "exports": {
+              "f": {
+                "kind": {
+                  "Function": {
+                    "sigs": [
+                      {
+                        "type_params": [],
+                        "params": [],
+                        "ret": null,
+                        "loc": {
+                          "file": "pkg/legacy.py",
+                          "line": 1,
+                          "col": 5
+                        }
+                      }
+                    ],
+                    "is_async": false,
+                    "opaque_decorator": null
+                  }
+                },
+                "loc": {
+                  "file": "pkg/legacy.py",
+                  "line": 1,
+                  "col": 5
+                },
+                "canonical": "pkg.legacy.f",
+                "origin": "Defined",
+                "avail": {
+                  "certain": 262143,
+                  "possible": 262143
+                }
+              }
+            },
+            "dynamic_getattr": false,
+            "open": false,
+            "raises": {
+              "certain": 0,
+              "possible": 0
+            },
+            "all": null
+          }
+        },
+        "decls": {
+          "pkg.core.Engine": {
+            "kind": {
+              "Class": {
+                "kind": "Class",
+                "type_params": [],
+                "bases": [],
+                "members": {},
+                "ctor": null,
+                "is_abstract": false,
+                "total": true,
+                "open": false,
+                "mro": [],
+                "external_base": false,
+                "ctor_owner": ""
+              }
+            },
+            "loc": {
+              "file": "",
+              "line": 0,
+              "col": 0
+            },
+            "canonical": "pkg.core.Engine",
+            "origin": "Defined",
+            "avail": {
+              "certain": 262143,
+              "possible": 262143
+            }
+          }
+        },
+        "wheel": null,
+        "notes": [],
+        "incomplete": false,
+        "imported_modules": [
+          "pkg._compat",
+          "pkg._compat.shim",
+          "pkg.core",
+          "pkg.core.Engine",
+          "pkg.core.helper",
+          "pkg.legacy"
+        ],
+        "meanings": {}
+      }
+    ],
+    [
+      "py-typing",
+      {
+        "lang": "Python",
+        "package": null,
+        "version": null,
+        "modules": {
+          "pkg": {
+            "path": "pkg",
+            "file": "pkg/__init__.py",
+            "exports": {
+              "Engine": {
+                "kind": {
+                  "Class": {
+                    "kind": "Class",
+                    "type_params": [],
+                    "bases": [],
+                    "members": {},
+                    "ctor": null,
+                    "is_abstract": false,
+                    "total": true,
+                    "open": false,
+                    "mro": [],
+                    "external_base": false,
+                    "ctor_owner": ""
+                  }
+                },
+                "loc": {
+                  "file": "pkg/__init__.py",
+                  "line": 7,
+                  "col": 1
+                },
+                "canonical": "pkg.core.Engine",
+                "origin": "InternalImport",
+                "avail": {
+                  "certain": 262143,
+                  "possible": 262143
+                }
+              },
+              "VERSION": {
+                "kind": {
+                  "Variable": {
+                    "ty": null,
+                    "readonly": false
+                  }
+                },
+                "loc": {
+                  "file": "pkg/__init__.py",
+                  "line": 16,
+                  "col": 1
+                },
+                "canonical": "pkg.VERSION",
+                "origin": "Defined",
+                "avail": {
+                  "certain": 262143,
+                  "possible": 262143
+                }
+              },
+              "helper": {
+                "kind": {
+                  "Function": {
+                    "sigs": [
+                      {
+                        "type_params": [],
+                        "params": [],
+                        "ret": null,
+                        "loc": {
+                          "file": "pkg/core.py",
+                          "line": 5,
+                          "col": 5
+                        }
+                      }
+                    ],
+                    "is_async": false,
+                    "opaque_decorator": null
+                  }
+                },
+                "loc": {
+                  "file": "pkg/__init__.py",
+                  "line": 7,
+                  "col": 1
+                },
+                "canonical": "pkg.core.helper",
+                "origin": "InternalImport",
+                "avail": {
+                  "certain": 262143,
+                  "possible": 262143
+                }
+              },
+              "old_only": {
+                "kind": {
+                  "Function": {
+                    "sigs": [
+                      {
+                        "type_params": [],
+                        "params": [],
+                        "ret": null,
+                        "loc": {
+                          "file": "pkg/__init__.py",
+                          "line": 11,
+                          "col": 9
+                        }
+                      }
+                    ],
+                    "is_async": false,
+                    "opaque_decorator": null
+                  }
+                },
+                "loc": {
+                  "file": "pkg/__init__.py",
+                  "line": 11,
+                  "col": 9
+                },
+                "canonical": "pkg.old_only",
+                "origin": "Defined",
+                "avail": {
+                  "certain": 511,
+                  "possible": 511
+                }
+              },
+              "shim": {
+                "kind": {
+                  "Function": {
+                    "sigs": [
+                      {
+                        "type_params": [],
+                        "params": [],
+                        "ret": null,
+                        "loc": {
+                          "file": "pkg/_compat.py",
+                          "line": 1,
+                          "col": 5
+                        }
+                      }
+                    ],
+                    "is_async": false,
+                    "opaque_decorator": null
+                  }
+                },
+                "loc": {
+                  "file": "pkg/__init__.py",
+                  "line": 6,
+                  "col": 1
+                },
+                "canonical": "pkg._compat.shim",
+                "origin": "InternalImport",
+                "avail": {
+                  "certain": 262143,
+                  "possible": 262143
+                }
+              }
+            },
+            "dynamic_getattr": false,
+            "open": false,
+            "raises": {
+              "certain": 0,
+              "possible": 0
+            },
+            "all": [
+              "Engine",
+              "VERSION",
+              "helper",
+              "shim"
+            ]
+          },
+          "pkg.core": {
+            "path": "pkg.core",
+            "file": "pkg/core.py",
+            "exports": {
+              "Engine": {
+                "kind": {
+                  "Class": {
+                    "kind": "Class",
+                    "type_params": [],
+                    "bases": [],
+                    "members": {},
+                    "ctor": null,
+                    "is_abstract": false,
+                    "total": true,
+                    "open": false,
+                    "mro": [],
+                    "external_base": false,
+                    "ctor_owner": ""
+                  }
+                },
+                "loc": {
+                  "file": "pkg/core.py",
+                  "line": 1,
+                  "col": 7
+                },
+                "canonical": "pkg.core.Engine",
+                "origin": "Defined",
+                "avail": {
+                  "certain": 262143,
+                  "possible": 262143
+                }
+              },
+              "helper": {
+                "kind": {
+                  "Function": {
+                    "sigs": [
+                      {
+                        "type_params": [],
+                        "params": [],
+                        "ret": null,
+                        "loc": {
+                          "file": "pkg/core.py",
+                          "line": 5,
+                          "col": 5
+                        }
+                      }
+                    ],
+                    "is_async": false,
+                    "opaque_decorator": null
+                  }
+                },
+                "loc": {
+                  "file": "pkg/core.py",
+                  "line": 5,
+                  "col": 5
+                },
+                "canonical": "pkg.core.helper",
+                "origin": "Defined",
+                "avail": {
+                  "certain": 262143,
+                  "possible": 262143
+                }
+              },
+              "kept": {
+                "kind": {
+                  "Function": {
+                    "sigs": [
+                      {
+                        "type_params": [],
+                        "params": [],
+                        "ret": null,
+                        "loc": {
+                          "file": "pkg/core.py",
+                          "line": 9,
+                          "col": 5
+                        }
+                      }
+                    ],
+                    "is_async": false,
+                    "opaque_decorator": null
+                  }
+                },
+                "loc": {
+                  "file": "pkg/core.py",
+                  "line": 9,
+                  "col": 5
+                },
+                "canonical": "pkg.core.kept",
+                "origin": "Defined",
+                "avail": {
+                  "certain": 262143,
+                  "possible": 262143
+                }
+              }
+            },
+            "dynamic_getattr": false,
+            "open": false,
+            "raises": {
+              "certain": 0,
+              "possible": 0
+            },
+            "all": null
+          },
+          "pkg.lazy": {
+            "path": "pkg.lazy",
+            "file": "pkg/lazy.py",
+            "exports": {
+              "a": {
+                "kind": {
+                  "Function": {
+                    "sigs": [
+                      {
+                        "type_params": [],
+                        "params": [],
+                        "ret": null,
+                        "loc": {
+                          "file": "pkg/lazy.py",
+                          "line": 1,
+                          "col": 5
+                        }
+                      }
+                    ],
+                    "is_async": false,
+                    "opaque_decorator": null
+                  }
+                },
+                "loc": {
+                  "file": "pkg/lazy.py",
+                  "line": 1,
+                  "col": 5
+                },
+                "canonical": "pkg.lazy.a",
+                "origin": "Defined",
+                "avail": {
+                  "certain": 262143,
+                  "possible": 262143
+                }
+              },
+              "b": {
+                "kind": {
+                  "Function": {
+                    "sigs": [
+                      {
+                        "type_params": [],
+                        "params": [],
+                        "ret": null,
+                        "loc": {
+                          "file": "pkg/lazy.py",
+                          "line": 5,
+                          "col": 5
+                        }
+                      }
+                    ],
+                    "is_async": false,
+                    "opaque_decorator": null
+                  }
+                },
+                "loc": {
+                  "file": "pkg/lazy.py",
+                  "line": 5,
+                  "col": 5
+                },
+                "canonical": "pkg.lazy.b",
+                "origin": "Defined",
+                "avail": {
+                  "certain": 262143,
+                  "possible": 262143
+                }
+              }
+            },
+            "dynamic_getattr": false,
+            "open": false,
+            "raises": {
+              "certain": 0,
+              "possible": 0
+            },
+            "all": null
+          },
+          "pkg.legacy": {
+            "path": "pkg.legacy",
+            "file": "pkg/legacy.py",
+            "exports": {
+              "f": {
+                "kind": {
+                  "Function": {
+                    "sigs": [
+                      {
+                        "type_params": [],
+                        "params": [],
+                        "ret": null,
+                        "loc": {
+                          "file": "pkg/legacy.py",
+                          "line": 1,
+                          "col": 5
+                        }
+                      }
+                    ],
+                    "is_async": false,
+                    "opaque_decorator": null
+                  }
+                },
+                "loc": {
+                  "file": "pkg/legacy.py",
+                  "line": 1,
+                  "col": 5
+                },
+                "canonical": "pkg.legacy.f",
+                "origin": "Defined",
+                "avail": {
+                  "certain": 262143,
+                  "possible": 262143
+                }
+              }
+            },
+            "dynamic_getattr": false,
+            "open": false,
+            "raises": {
+              "certain": 0,
+              "possible": 0
+            },
+            "all": null
+          }
+        },
+        "decls": {
+          "pkg.core.Engine": {
+            "kind": {
+              "Class": {
+                "kind": "Class",
+                "type_params": [],
+                "bases": [],
+                "members": {},
+                "ctor": null,
+                "is_abstract": false,
+                "total": true,
+                "open": false,
+                "mro": [],
+                "external_base": false,
+                "ctor_owner": ""
+              }
+            },
+            "loc": {
+              "file": "",
+              "line": 0,
+              "col": 0
+            },
+            "canonical": "pkg.core.Engine",
+            "origin": "Defined",
+            "avail": {
+              "certain": 262143,
+              "possible": 262143
+            }
+          }
+        },
+        "wheel": null,
+        "notes": [],
+        "incomplete": false,
+        "imported_modules": [
+          "pkg._compat",
+          "pkg._compat.shim",
+          "pkg.core",
+          "pkg.core.Engine",
+          "pkg.core.helper",
+          "pkg.legacy"
+        ],
+        "meanings": {}
+      }
+    ]
+  ],
+  "sha256": "e75e72c331d26b25dcfc36cf84634c8ae008186890f8c0a99154809899bc64eb"
+}

@@ -85,6 +85,12 @@ enum Command {
         /// Wall-clock budget for the comparison, in seconds.
         #[arg(long, value_name = "SECS", default_value_t = 120)]
         worker_timeout: u64,
+        /// Expected SHA-256 hex digest for an OLD snapshot input (out-of-band tamper pin).
+        #[arg(long, value_name = "SHA256")]
+        expect_old_sha256: Option<String>,
+        /// Expected SHA-256 hex digest for a NEW snapshot input (out-of-band tamper pin).
+        #[arg(long, value_name = "SHA256")]
+        expect_new_sha256: Option<String>,
     },
     /// Internal: extraction worker.
     #[command(name = "__extract", hide = true)]
@@ -151,6 +157,23 @@ enum Command {
         #[arg(long, value_name = "SECS", default_value_t = 120)]
         worker_timeout: u64,
     },
+    /// Extract and save an integrity-checked SHA-256 API surface snapshot (`.spg.json`).
+    Snapshot {
+        /// Input to snapshot: directory, .whl, .tar.gz/.tgz, artifact set, or git:<rev>[:<subdir>].
+        input: String,
+        /// Write snapshot JSON atomically to FILE (prints `sha256: <hex>` to stderr). Writes to stdout if omitted.
+        #[arg(long, short = 'o', value_name = "FILE")]
+        output: Option<String>,
+        /// Only analyse these top-level Python packages (repeatable).
+        #[arg(long = "package", value_name = "NAME")]
+        packages: Vec<String>,
+        /// Repository for `git:<rev>[:<subdir>]` inputs.
+        #[arg(long, value_name = "DIR")]
+        repo: Option<String>,
+        /// Wall-clock budget for the extraction worker, in seconds.
+        #[arg(long, value_name = "SECS", default_value_t = 120)]
+        worker_timeout: u64,
+    },
 }
 
 fn load_config(path: &str) -> Result<crate::config::Config, String> {
@@ -207,6 +230,8 @@ pub fn run() -> i32 {
             config,
             repo,
             sarif_root,
+            expect_old_sha256,
+            expect_new_sha256,
         } => {
             let cfg = match config.as_deref().map(load_config).transpose() {
                 Ok(c) => c.unwrap_or_default(),
@@ -239,6 +264,8 @@ pub fn run() -> i32 {
                 pre1,
                 repo,
                 ignores: cfg.ignore,
+                expect_old_sha256,
+                expect_new_sha256,
             };
             if opts.isolate {
                 // Run the whole comparison in a bounded worker (this binary with `--no-isolate`) and relay its
@@ -376,6 +403,13 @@ pub fn run() -> i32 {
             no_isolate,
             worker_timeout,
         ),
+        Command::Snapshot {
+            input,
+            output,
+            packages,
+            repo,
+            worker_timeout,
+        } => run_snapshot(&input, output.as_deref(), packages, repo.as_deref(), worker_timeout),
     }
 }
 
@@ -675,4 +709,56 @@ fn run_resolve(
         crate::solver::SolveResult::Unsat { .. } => 1,
         crate::solver::SolveResult::BudgetExceeded { .. } => 3,
     }
+}
+
+fn run_snapshot(
+    input: &str,
+    output: Option<&str>,
+    packages: Vec<String>,
+    repo: Option<&str>,
+    worker_timeout: u64,
+) -> i32 {
+    let mut args = Vec::new();
+    if let Some(r) = repo {
+        args.push("--repo".to_string());
+        args.push(r.to_string());
+    }
+    for p in &packages {
+        args.push("--package".to_string());
+        args.push(p.clone());
+    }
+    let budget = crate::isolate::Budget {
+        wall: std::time::Duration::from_secs(worker_timeout.max(1)),
+        ..crate::isolate::Budget::default()
+    };
+    let surfaces = match crate::isolate::run(input, &args, budget) {
+        Ok(crate::isolate::WorkerReply::Ok(s)) => s,
+        Ok(crate::isolate::WorkerReply::InputError(e)) => {
+            eprintln!("semver-poly-guard: error: {}", report::text::clean(&e));
+            return 2;
+        }
+        Err(f) => {
+            eprintln!("semver-poly-guard: {}", report::text::clean(&f.0));
+            return 3;
+        }
+    };
+    let pkg_opt = if packages.is_empty() { None } else { Some(packages) };
+    let snap = match crate::snapshot::SurfaceSnapshot::from_surfaces(surfaces, pkg_opt) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("semver-poly-guard: error: {}", report::text::clean(&e.to_string()));
+            return 2;
+        }
+    };
+    if let Some(path) = output {
+        if let Err(e) = snap.write_atomic(std::path::Path::new(path)) {
+            eprintln!("semver-poly-guard: error: {}", report::text::clean(&e.to_string()));
+            return 2;
+        }
+        eprintln!("sha256: {}", snap.sha256);
+    } else {
+        let mut out = std::io::stdout().lock();
+        let _ = writeln!(out, "{}", serde_json::to_string_pretty(&snap).unwrap_or_default());
+    }
+    0
 }

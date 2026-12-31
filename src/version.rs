@@ -651,6 +651,90 @@ pub fn actual_bump(old: &Version, new: &Version, pre1: Pre1) -> Result<Bump, Ver
     })
 }
 
+/// Compute the minimal monotonic clean release version strictly greater than `old` whose
+/// [`actual_bump`] satisfies `required` under `pre1`.
+///
+/// Uses checked arithmetic (returns `None` on `u64` overflow) and never automatically crosses
+/// `1.0.0` from a `0.x` version.
+pub fn recommend_next(old: &Version, required: Bump, pre1: Pre1, pep440: bool) -> Option<String> {
+    let ep = if pep440 && old.epoch > 0 {
+        format!("{}!", old.epoch)
+    } else {
+        String::new()
+    };
+    let (a0, a1, a2) = old.core_triple();
+    let mut raw_candidates: Vec<String> = Vec::with_capacity(6);
+
+    let join_release = |segs: &[u64]| -> String { segs.iter().map(u64::to_string).collect::<Vec<_>>().join(".") };
+
+    // 1. Graduate core release (only when `old` has pre/dev and NO post-release).
+    if old.is_prerelease() && !old.is_postrelease() {
+        raw_candidates.push(format!("{ep}{}", join_release(&old.release)));
+    }
+    // 2. Graduate post-dev release (PEP 440 `.postN.devM` -> `.postN`).
+    if pep440
+        && old.is_postrelease()
+        && old.is_devrelease()
+        && let Some(Pep440Parts { post: Some(post_n), .. }) = old.pep440_parts()
+    {
+        raw_candidates.push(format!("{ep}{}.post{post_n}", join_release(&old.release)));
+    }
+    // 3. Arbitrary-length last-segment bump (PEP 440 releases with > 3 components).
+    if pep440 && old.release.len() > 3 {
+        let last_idx = old.release.len() - 1;
+        if let Some(next_last) = old.release[last_idx].checked_add(1) {
+            let mut bumped = old.release.clone();
+            bumped[last_idx] = next_last;
+            raw_candidates.push(format!("{ep}{}", join_release(&bumped)));
+        }
+    }
+    // 4. Patch bump.
+    if let Some(p1) = a2.checked_add(1) {
+        raw_candidates.push(format!("{ep}{a0}.{a1}.{p1}"));
+    }
+    // 5. Minor bump.
+    if let Some(m1) = a1.checked_add(1) {
+        raw_candidates.push(format!("{ep}{a0}.{m1}.0"));
+    }
+    // 6. Major bump (ONLY when `a0 >= 1`; never automatically cross `1.0.0` from `0.x`).
+    if a0 >= 1
+        && let Some(maj1) = a0.checked_add(1)
+    {
+        raw_candidates.push(format!("{ep}{maj1}.0.0"));
+    }
+
+    let mut parsed: Vec<(Version, String)> = Vec::with_capacity(raw_candidates.len());
+    for s in raw_candidates {
+        let v = if pep440 {
+            Version::pep440(&s).ok()
+        } else {
+            Version::semver(&s).ok()
+        };
+        if let Some(v) = v {
+            parsed.push((v, s));
+        }
+    }
+    parsed.sort_by(|(va, _), (vb, _)| va.cmp_full(vb));
+
+    let needed = match required {
+        Bump::None | Bump::Patch => Bump::None,
+        Bump::Minor => Bump::Minor,
+        Bump::Major => Bump::Major,
+    };
+
+    for (cand, text) in parsed {
+        if cand.cmp_full(old) != Ordering::Greater {
+            continue;
+        }
+        if let Ok(b) = actual_bump(old, &cand, pre1)
+            && b >= needed
+        {
+            return Some(text);
+        }
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
