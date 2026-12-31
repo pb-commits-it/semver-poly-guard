@@ -1,15 +1,33 @@
 //! Python surface comparison.
 
+use std::cell::Cell;
 use std::collections::BTreeSet;
+use std::rc::Rc;
 
 use super::pycall::{self, Callee};
 use super::pytypes;
+use crate::assign::ComparisonBudget;
 use crate::finding::{Consumer, Finding, Severity};
 use crate::model::*;
 use crate::python::conds;
 
+/// Findings plus whole-comparison budget / diff-time truncation status for a Python surface diff.
+pub struct DiffOutput {
+    /// Emitted findings.
+    pub findings: Vec<Finding>,
+    /// True if the whole-comparison assignability work budget was exhausted.
+    pub budget_exhausted: bool,
+    /// True if a differing or one-sided truncated annotation was encountered during diffing.
+    pub truncated_incomplete: bool,
+}
+
 /// Compare two Python surfaces of the same consumer kind.
 pub fn diff(old: &Surface, new: &Surface, consumer: Consumer) -> Vec<Finding> {
+    diff_checked(old, new, consumer).findings
+}
+
+/// Compare two Python surfaces, also reporting assignability budget exhaustion and diff-time truncation.
+pub fn diff_checked(old: &Surface, new: &Surface, consumer: Consumer) -> DiffOutput {
     let mut out = Vec::new();
     let cx = DiffCx {
         old,
@@ -21,6 +39,8 @@ pub fn diff(old: &Surface, new: &Surface, consumer: Consumer) -> Vec<Finding> {
             .filter(|i| matches!(i.kind, ItemKind::Class(_)))
             .map(|i| i.canonical.clone())
             .collect(),
+        budget: Rc::new(ComparisonBudget::default()),
+        truncated_incomplete: Rc::new(Cell::new(false)),
     };
     let mut compared: BTreeSet<(String, String)> = BTreeSet::new();
     // Each declaration is compared once, under its preferred public name: the defining path when it is public,
@@ -84,7 +104,11 @@ pub fn diff(old: &Surface, new: &Surface, consumer: Consumer) -> Vec<Finding> {
             });
         }
     }
-    out
+    DiffOutput {
+        findings: out,
+        budget_exhausted: cx.budget.is_exhausted(),
+        truncated_incomplete: cx.truncated_incomplete.get(),
+    }
 }
 
 fn loc_opt(l: &Loc) -> Option<Loc> {
@@ -97,6 +121,8 @@ struct DiffCx<'a> {
     new: &'a Surface,
     /// Canonical paths of classes that OLD exports publicly (and that are therefore compared themselves).
     public_old: BTreeSet<String>,
+    budget: Rc<ComparisonBudget>,
+    truncated_incomplete: Rc<Cell<bool>>,
 }
 
 impl DiffCx<'_> {
@@ -104,6 +130,8 @@ impl DiffCx<'_> {
         pytypes::TypeCx {
             old: self.old,
             new: self.new,
+            budget: self.budget.clone(),
+            truncated_incomplete: self.truncated_incomplete.clone(),
         }
     }
 

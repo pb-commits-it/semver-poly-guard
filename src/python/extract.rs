@@ -11,6 +11,7 @@ use super::conds::{self, Aliases, Truth};
 use super::parse;
 use super::syntax::*;
 use crate::model::*;
+use crate::ty::Ty;
 use crate::vfs::Tree;
 
 /// Which consumer surface to extract.
@@ -291,6 +292,9 @@ struct Ctx<'t> {
     classes: RefCell<BTreeMap<String, Option<Rc<Class>>>>,
     class_in_progress: RefCell<BTreeSet<String>>,
     synthesized: RefCell<BTreeSet<String>>,
+    alias_in_progress: RefCell<BTreeSet<String>>,
+    alias_cache: RefCell<BTreeMap<(String, Vec<String>), Ty>>,
+    alias_fingerprints: RefCell<BTreeMap<(String, Vec<String>), String>>,
 }
 
 impl<'t> Ctx<'t> {
@@ -860,6 +864,9 @@ pub fn extract(tree: &Tree, mode: Mode, opts: &Options) -> Surface {
         classes: RefCell::new(BTreeMap::new()),
         class_in_progress: RefCell::new(BTreeSet::new()),
         synthesized: RefCell::new(BTreeSet::new()),
+        alias_in_progress: RefCell::new(BTreeSet::new()),
+        alias_cache: RefCell::new(BTreeMap::new()),
+        alias_fingerprints: RefCell::new(BTreeMap::new()),
     };
     let mut surface = Surface::new(Lang::Python);
     let public: Vec<String> = cx.modules.keys().filter(|m| is_public_module(m)).cloned().collect();

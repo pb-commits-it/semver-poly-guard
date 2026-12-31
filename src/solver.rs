@@ -644,11 +644,33 @@ enum LBool {
     False,
 }
 
+/// Maximum learned clauses retained before LBD/activity compaction.
+const MAX_LEARNED_CLAUSES: usize = 16_384;
+/// Base conflict interval for deterministic Luby restarts.
+const LUBY_BASE: u64 = 64;
+
+/// 1-indexed deterministic Luby restart sequence: 1, 1, 2, 1, 1, 2, 4, 1, 1, 2, 1, 1, 2, 4, 8, ...
+fn luby(mut i: u64) -> u64 {
+    let mut size: u64 = 1;
+    let mut seq: u64 = 0;
+    while size < i + 1 {
+        seq += 1;
+        size = 2 * size + 1;
+    }
+    while size - 1 != i {
+        size = (size - 1) >> 1;
+        seq -= 1;
+        i %= size;
+    }
+    1u64 << seq
+}
+
 #[derive(Clone, Debug)]
 struct Clause {
     lits: Vec<u32>,
-    #[allow(dead_code)]
     learned: bool,
+    lbd: u32,
+    activity: f64,
 }
 
 enum SatOutcome {
@@ -660,6 +682,7 @@ enum SatOutcome {
 struct Cdcl {
     num_vars: usize,
     clauses: Vec<Clause>,
+    num_learned: usize,
     watches: Vec<Vec<usize>>,
     assigns: Vec<LBool>,
     level: Vec<u32>,
@@ -675,6 +698,13 @@ struct Cdcl {
     conflicts: u64,
     propagations: u64,
     restarts: u64,
+    /// VSIDS-lite variable activity scores and deterministic decay step.
+    var_activity: Vec<f64>,
+    var_inc: f64,
+    /// Phase saving: last assigned polarity per variable.
+    phase: Vec<bool>,
+    /// Clause activity increment for LBD/activity learned-clause compaction.
+    clause_inc: f64,
     /// Scratch buffer for 1-UIP conflict analysis.
     seen: Vec<bool>,
 }
@@ -684,6 +714,7 @@ impl Cdcl {
         Cdcl {
             num_vars: 0,
             clauses: Vec::new(),
+            num_learned: 0,
             watches: Vec::new(),
             assigns: Vec::new(),
             level: Vec::new(),
@@ -699,6 +730,10 @@ impl Cdcl {
             conflicts: 0,
             propagations: 0,
             restarts: 0,
+            var_activity: Vec::new(),
+            var_inc: 1.0,
+            phase: Vec::new(),
+            clause_inc: 1.0,
             seen: Vec::new(),
         }
     }
@@ -711,8 +746,100 @@ impl Cdcl {
         self.assigns.push(LBool::Undef);
         self.level.push(0);
         self.reason.push(None);
+        self.var_activity.push(0.0);
+        self.phase.push(false);
         self.seen.push(false);
         v
+    }
+
+    fn bump_var_activity(&mut self, v: usize) {
+        self.var_activity[v] += self.var_inc;
+        if self.var_activity[v] > 1e100 {
+            for a in &mut self.var_activity {
+                *a *= 1e-100;
+            }
+            self.var_inc *= 1e-100;
+        }
+    }
+
+    fn decay_var_activity(&mut self) {
+        self.var_inc /= 0.95;
+    }
+
+    fn bump_clause_activity(&mut self, c_idx: usize) {
+        if !self.clauses[c_idx].learned {
+            return;
+        }
+        self.clauses[c_idx].activity += self.clause_inc;
+        if self.clauses[c_idx].activity > 1e20 {
+            for c in &mut self.clauses {
+                if c.learned {
+                    c.activity *= 1e-20;
+                }
+            }
+            self.clause_inc *= 1e-20;
+        }
+    }
+
+    fn decay_clause_activity(&mut self) {
+        self.clause_inc /= 0.999;
+    }
+
+    /// Compact the learned-clause database at decision level 0 (where no clause is a trail reason):
+    /// keep all structural clauses, unit/binary clauses, glue clauses (`LBD <= 2`), and the
+    /// top-activity half of remaining learned clauses.
+    fn compact_learned_clauses(&mut self) {
+        debug_assert_eq!(self.decision_level(), 0);
+        let mut candidates: Vec<(usize, u32, f64)> = self
+            .clauses
+            .iter()
+            .enumerate()
+            .filter_map(|(idx, c)| {
+                if c.learned && c.lits.len() > 2 && c.lbd > 2 {
+                    Some((idx, c.lbd, c.activity))
+                } else {
+                    None
+                }
+            })
+            .collect();
+        if candidates.is_empty() {
+            return;
+        }
+        // Sort worst-first: higher LBD first, then lower activity, then higher index for determinism.
+        candidates.sort_by(|a, b| {
+            b.1.cmp(&a.1)
+                .then_with(|| a.2.total_cmp(&b.2))
+                .then_with(|| b.0.cmp(&a.0))
+        });
+        let drop_count = candidates.len() / 2;
+        if drop_count == 0 {
+            return;
+        }
+        let mut drop_flags = vec![false; self.clauses.len()];
+        for &(idx, _, _) in candidates.iter().take(drop_count) {
+            drop_flags[idx] = true;
+        }
+        let mut kept = Vec::with_capacity(self.clauses.len() - drop_count);
+        let mut learned_count = 0usize;
+        for (idx, c) in self.clauses.drain(..).enumerate() {
+            if !drop_flags[idx] {
+                if c.learned {
+                    learned_count += 1;
+                }
+                kept.push(c);
+            }
+        }
+        self.clauses = kept;
+        self.num_learned = learned_count;
+        for ws in &mut self.watches {
+            ws.clear();
+        }
+        for (idx, c) in self.clauses.iter().enumerate() {
+            if c.lits.len() >= 2 {
+                self.watches[c.lits[0] as usize].push(idx);
+                self.watches[c.lits[1] as usize].push(idx);
+            }
+        }
     }
 
     #[inline]
@@ -775,6 +902,8 @@ impl Cdcl {
                 self.clauses.push(Clause {
                     lits: clean,
                     learned: false,
+                    lbd: 0,
+                    activity: 0.0,
                 });
                 self.watches[w0 as usize].push(idx);
                 self.watches[w1 as usize].push(idx);
@@ -804,6 +933,7 @@ impl Cdcl {
             while self.trail.len() > lim {
                 let lit = self.trail.pop().unwrap();
                 let v = lit_var(lit);
+                self.phase[v] = lit_sign(lit);
                 self.assigns[v] = LBool::Undef;
                 self.reason[v] = None;
                 self.level[v] = 0;
@@ -892,8 +1022,8 @@ impl Cdcl {
         Ok(None)
     }
 
-    /// 1-UIP conflict analysis returning `(learned_clause, backjump_level)`.
-    fn analyze(&mut self, conflict_idx: usize) -> (Vec<u32>, u32) {
+    /// 1-UIP conflict analysis returning `(learned_clause, backjump_level, lbd)`.
+    fn analyze(&mut self, conflict_idx: usize) -> (Vec<u32>, u32, u32) {
         let cur_level = self.decision_level();
         let mut learnt = vec![0u32]; // Placeholder for UIP at index 0.
         let mut path_c = 0usize;
@@ -902,12 +1032,15 @@ impl Cdcl {
         let mut trail_idx = self.trail.len();
 
         loop {
-            let lits = &self.clauses[confl].lits;
+            self.bump_clause_activity(confl);
             let start = if p.is_some() { 1 } else { 0 };
-            for &q in &lits[start..] {
+            let len = self.clauses[confl].lits.len();
+            for i in start..len {
+                let q = self.clauses[confl].lits[i];
                 let v = lit_var(q);
                 if !self.seen[v] && self.level[v] > 0 {
                     self.seen[v] = true;
+                    self.bump_var_activity(v);
                     if self.level[v] >= cur_level {
                         path_c += 1;
                     } else {
@@ -934,11 +1067,20 @@ impl Cdcl {
             confl = self.reason[v].expect("non-UIP literal at current level must have a reason clause");
         }
         learnt[0] = lit_not(p.unwrap());
+        self.bump_var_activity(lit_var(learnt[0]));
+        self.decay_var_activity();
+        self.decay_clause_activity();
 
         // Clear `seen` marks for all literals added to `learnt`.
         for &l in &learnt[1..] {
             self.seen[lit_var(l)] = false;
         }
+
+        // Compute LBD (number of distinct decision levels in `learnt`).
+        let mut distinct_levels: Vec<u32> = learnt.iter().map(|&l| self.level[lit_var(l)]).collect();
+        distinct_levels.sort_unstable();
+        distinct_levels.dedup();
+        let lbd = distinct_levels.len() as u32;
 
         let bt_level = if learnt.len() == 1 {
             0
@@ -955,7 +1097,7 @@ impl Cdcl {
             learnt.swap(1, max_i);
             max_lv
         };
-        (learnt, bt_level)
+        (learnt, bt_level, lbd)
     }
 
     /// MiniSat-style `analyze_final`: given an assumption literal `p` that is already `False`,
@@ -995,22 +1137,52 @@ impl Cdcl {
     }
 
     fn pick_branch_lit(&self, decision_order: &[u32]) -> Option<u32> {
+        let mut best_var: Option<usize> = None;
+        let mut best_act: f64 = -1.0;
+        let mut default_pol = false;
+
+        // First pick highest-activity unassigned version variable (tie-breaking by `decision_order`).
         for &lit in decision_order {
-            if self.assigns[lit_var(lit)] == LBool::Undef {
-                return Some(lit);
+            let v = lit_var(lit);
+            if self.assigns[v] == LBool::Undef {
+                let act = self.var_activity[v];
+                if best_var.is_none() || act > best_act {
+                    best_var = Some(v);
+                    best_act = act;
+                    default_pol = lit_sign(lit);
+                }
             }
         }
+        if let Some(v) = best_var {
+            let pol = if best_act > 0.0 { self.phase[v] } else { default_pol };
+            return Some(if pol { lit_pos(v as u32) } else { lit_neg(v as u32) });
+        }
+
+        // Fall back to any remaining unassigned auxiliary variable by activity + phase saving.
         for (v, &val) in self.assigns.iter().enumerate() {
             if val == LBool::Undef {
-                return Some(lit_neg(v as u32));
+                let act = self.var_activity[v];
+                if best_var.is_none() || act > best_act {
+                    best_var = Some(v);
+                    best_act = act;
+                }
             }
         }
-        None
+        best_var.map(|v| {
+            if self.phase[v] {
+                lit_pos(v as u32)
+            } else {
+                lit_neg(v as u32)
+            }
+        })
     }
 
     /// Solve under the given assumption literals, preserving learned clauses across calls.
     fn solve_with_assumptions(&mut self, assumptions: &[u32], decision_order: &[u32]) -> SatOutcome {
         self.cancel_until(0);
+        if self.num_learned > MAX_LEARNED_CLAUSES {
+            self.compact_learned_clauses();
+        }
         if !self.ok {
             return SatOutcome::Unsat(Vec::new());
         }
@@ -1023,10 +1195,15 @@ impl Cdcl {
             Err(msg) => return SatOutcome::BudgetExceeded(msg),
         }
 
+        let mut restart_idx: u64 = 1;
+        let mut conflicts_since_restart: u64 = 0;
+        let mut restart_limit: u64 = LUBY_BASE * luby(restart_idx);
+
         loop {
             match self.propagate() {
                 Ok(Some(confl)) => {
                     self.conflicts += 1;
+                    conflicts_since_restart += 1;
                     if self.decision_level() == 0 {
                         self.ok = false;
                         return SatOutcome::Unsat(Vec::new());
@@ -1038,7 +1215,7 @@ impl Cdcl {
                             self.budget.max_conflicts
                         ));
                     }
-                    let (learnt, bt_level) = self.analyze(confl);
+                    let (learnt, bt_level, lbd) = self.analyze(confl);
                     self.cancel_until(bt_level);
                     if learnt.len() == 1 {
                         if !self.enqueue(learnt[0], None) {
@@ -1052,10 +1229,25 @@ impl Cdcl {
                         self.clauses.push(Clause {
                             lits: learnt,
                             learned: true,
+                            lbd,
+                            activity: self.clause_inc,
                         });
+                        self.num_learned += 1;
                         self.watches[w0 as usize].push(c_idx);
                         self.watches[w1 as usize].push(c_idx);
                         self.enqueue(w0, Some(c_idx));
+                    }
+
+                    // Deterministic Luby restart + safe level-0 learned-clause compaction.
+                    if conflicts_since_restart >= restart_limit {
+                        conflicts_since_restart = 0;
+                        restart_idx += 1;
+                        restart_limit = LUBY_BASE * luby(restart_idx);
+                        self.restarts += 1;
+                        self.cancel_until(0);
+                        if self.num_learned > MAX_LEARNED_CLAUSES {
+                            self.compact_learned_clauses();
+                        }
                     }
                 }
                 Ok(None) => {
@@ -1501,12 +1693,43 @@ fn verify_solution(cg: &CompiledGraph, chosen: &BTreeMap<usize, usize>) -> Resul
 fn core_lits_to_tag_indices(core: &[u32], selector_var_to_tag: &HashMap<u32, usize>) -> BTreeSet<usize> {
     let mut out = BTreeSet::new();
     for &lit in core {
+        if !lit_sign(lit) {
+            continue;
+        }
         let v = lit_var(lit) as u32;
         if let Some(&tag_idx) = selector_var_to_tag.get(&v) {
             out.insert(tag_idx);
         }
     }
     out
+}
+
+fn tag_referenced_pkgs(tag: &ConstraintTag, name_to_idx: &HashMap<&str, usize>, out: &mut [bool]) {
+    match tag {
+        ConstraintTag::Root { package, .. } => {
+            if let Some(&p) = name_to_idx.get(package.as_str()) {
+                out[p] = true;
+            }
+        }
+        ConstraintTag::Dependency { package, target, .. } => {
+            if let Some(&p) = name_to_idx.get(package.as_str()) {
+                out[p] = true;
+            }
+            if let Some(&q) = name_to_idx.get(target.as_str()) {
+                out[q] = true;
+            }
+        }
+        ConstraintTag::Incompatibility {
+            package_a, package_b, ..
+        } => {
+            if let Some(&a) = name_to_idx.get(package_a.as_str()) {
+                out[a] = true;
+            }
+            if let Some(&b) = name_to_idx.get(package_b.as_str()) {
+                out[b] = true;
+            }
+        }
+    }
 }
 
 fn format_conflict_explanation(constraints: &[ConstraintTag], is_minimal: bool) -> String {
@@ -1636,6 +1859,8 @@ pub fn solve(graph: &Graph, options: SolveOptions) -> Result<SolveResult, Solver
             let mut is_minimal = w.is_empty();
 
             if options.minimize && !w.is_empty() {
+                let name_to_idx: HashMap<&str, usize> =
+                    cg.pkgs.iter().enumerate().map(|(i, p)| (p.name.as_str(), i)).collect();
                 let candidates: Vec<usize> = w.iter().copied().collect();
                 let mut completed = true;
                 for c in candidates {
@@ -1647,12 +1872,21 @@ pub fn solve(graph: &Graph, options: SolveOptions) -> Result<SolveResult, Solver
                         break;
                     }
                     mus_probes += 1;
-                    let probe_assumps: Vec<u32> = w
-                        .iter()
-                        .copied()
-                        .filter(|&x| x != c)
-                        .map(|x| lit_pos(gp.selectors[x]))
-                        .collect();
+                    let mut referenced = vec![false; cg.pkgs.len()];
+                    let mut probe_assumps = Vec::with_capacity(gp.selectors.len() + cg.pkgs.len());
+                    for (idx, &sel) in gp.selectors.iter().enumerate() {
+                        if idx != c && w.contains(&idx) {
+                            probe_assumps.push(lit_pos(sel));
+                            tag_referenced_pkgs(&gp.tags[idx], &name_to_idx, &mut referenced);
+                        } else {
+                            probe_assumps.push(lit_neg(sel));
+                        }
+                    }
+                    for (p, &is_ref) in referenced.iter().enumerate() {
+                        if !is_ref {
+                            probe_assumps.push(lit_neg(gp.active_vars[p]));
+                        }
+                    }
                     match gp.cdcl.solve_with_assumptions(&probe_assumps, &gp.decision_order) {
                         SatOutcome::Sat => {
                             // `c` is strictly necessary in the witness subgraph.

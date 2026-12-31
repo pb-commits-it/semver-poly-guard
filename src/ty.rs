@@ -263,6 +263,46 @@ impl Ty {
             _ => false,
         }
     }
+
+    /// True when the type contains a truncated annotation marker (`<truncated:...>`) anywhere.
+    pub fn has_truncated(&self) -> bool {
+        match self {
+            Ty::Opaque(s) => s.starts_with("<truncated:"),
+            Ty::Named { args, .. } => args.iter().any(Ty::has_truncated),
+            Ty::Union(v) | Ty::Inter(v) => v.iter().any(Ty::has_truncated),
+            Ty::Fn(f) => f.has_truncated(),
+            Ty::Tuple(v) => v.iter().any(|e| e.ty.has_truncated()),
+            Ty::Array { elem, .. } => elem.has_truncated(),
+            Ty::Object(o) => {
+                o.members.values().any(|m| m.ty.has_truncated())
+                    || o.calls.iter().any(FnTy::has_truncated)
+                    || o.ctors.iter().any(FnTy::has_truncated)
+                    || o.index.iter().any(|i| i.key.has_truncated() || i.value.has_truncated())
+            }
+            _ => false,
+        }
+    }
+
+    /// True when every `Ty::Opaque` leaf (if any) in this type is a SHA-256 content-fingerprinted truncation marker.
+    pub fn only_truncated_opaque(&self) -> bool {
+        match self {
+            Ty::Opaque(s) => s.starts_with("<truncated:"),
+            Ty::Named { args, .. } => args.iter().all(Ty::only_truncated_opaque),
+            Ty::Union(v) | Ty::Inter(v) => v.iter().all(Ty::only_truncated_opaque),
+            Ty::Fn(f) => f.only_truncated_opaque(),
+            Ty::Tuple(v) => v.iter().all(|e| e.ty.only_truncated_opaque()),
+            Ty::Array { elem, .. } => elem.only_truncated_opaque(),
+            Ty::Object(o) => {
+                o.members.values().all(|m| m.ty.only_truncated_opaque())
+                    && o.calls.iter().all(FnTy::only_truncated_opaque)
+                    && o.ctors.iter().all(FnTy::only_truncated_opaque)
+                    && o.index
+                        .iter()
+                        .all(|i| i.key.only_truncated_opaque() && i.value.only_truncated_opaque())
+            }
+            _ => true,
+        }
+    }
 }
 
 impl FnTy {
@@ -272,6 +312,22 @@ impl FnTy {
                 .params
                 .as_ref()
                 .is_some_and(|ps| ps.iter().any(|p| p.ty.has_opaque()))
+    }
+
+    fn has_truncated(&self) -> bool {
+        self.ret.has_truncated()
+            || self
+                .params
+                .as_ref()
+                .is_some_and(|ps| ps.iter().any(|p| p.ty.has_truncated()))
+    }
+
+    fn only_truncated_opaque(&self) -> bool {
+        self.ret.only_truncated_opaque()
+            && self
+                .params
+                .as_ref()
+                .is_none_or(|ps| ps.iter().all(|p| p.ty.only_truncated_opaque()))
     }
 }
 

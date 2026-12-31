@@ -1,7 +1,10 @@
 //! Typed comparisons on the Python typing surface: parameter and return types, overload selection, attributes,
 //! TypedDict keys and module variables.
 
-use crate::assign::{Checker, Tri};
+use std::cell::Cell;
+use std::rc::Rc;
+
+use crate::assign::{Checker, ComparisonBudget, Tri};
 use crate::calls::{self, CallShape};
 use crate::finding::{Consumer, Finding, Severity};
 use crate::model::{Callable, Lang, Loc, Param, ParamKind, Signature, Surface};
@@ -13,16 +16,36 @@ pub struct TypeCx<'a> {
     pub old: &'a Surface,
     /// NEW surface.
     pub new: &'a Surface,
+    /// Shared whole-comparison assignability step budget.
+    pub budget: Rc<ComparisonBudget>,
+    /// Set to `true` whenever a differing or one-sided truncated annotation is encountered at diff time.
+    pub truncated_incomplete: Rc<Cell<bool>>,
 }
 
 impl<'a> TypeCx<'a> {
+    /// Create a typing comparison context with a shared budget and diff-time truncation tracker.
+    pub fn new(old: &'a Surface, new: &'a Surface) -> Self {
+        TypeCx {
+            old,
+            new,
+            budget: Rc::new(ComparisonBudget::default()),
+            truncated_incomplete: Rc::new(Cell::new(false)),
+        }
+    }
+
     /// Values produced by OLD-typed code flowing into NEW (inputs).
     fn old_into_new(&self) -> Checker<'a> {
-        Checker::new(self.old, self.new, Lang::Python)
+        Checker::new(self.old, self.new, Lang::Python).with_budget(self.budget.clone())
     }
     /// Values produced by NEW flowing into OLD-typed consumer code (outputs).
     fn new_into_old(&self) -> Checker<'a> {
-        Checker::new(self.new, self.old, Lang::Python)
+        Checker::new(self.new, self.old, Lang::Python).with_budget(self.budget.clone())
+    }
+
+    fn record_truncation_if_diff(&self, a: &Ty, b: &Ty) {
+        if a != b && (a.has_truncated() || b.has_truncated()) {
+            self.truncated_incomplete.set(true);
+        }
     }
 }
 
@@ -84,6 +107,7 @@ fn compare_single(cx: &TypeCx<'_>, display: &str, os: &Signature, ns: &Signature
         if ot == nt {
             continue;
         }
+        cx.record_truncation_if_diff(ot, nt);
         let tri = cx.old_into_new().check(ot, nt);
         let witness = match op.kind {
             ParamKind::PosOrKw | ParamKind::KwOnly => format!("{display}({}=<{}>)", op.name, Py(ot)),
@@ -104,6 +128,7 @@ fn compare_single(cx: &TypeCx<'_>, display: &str, os: &Signature, ns: &Signature
     if let (Some(or), Some(nr)) = (&os.ret, &ns.ret)
         && or != nr
     {
+        cx.record_truncation_if_diff(or, nr);
         let tri = cx.new_into_old().check(nr, or);
         out.push(
             "PY-RETURN-TYPE-WIDENED",
@@ -141,6 +166,7 @@ fn accepts(cx: &TypeCx<'_>, ns: &Signature, call: &CallShape, types: &[Ty]) -> T
         let Some(pt) = ns.params.get(pi).and_then(|p| p.ty.as_ref()) else {
             continue;
         };
+        cx.record_truncation_if_diff(arg, pt);
         r = match (r, c.check(arg, pt)) {
             (_, Tri::No) => return Tri::No,
             (Tri::Yes, Tri::Yes) => Tri::Yes,
@@ -240,6 +266,8 @@ pub fn compare_callable(
         let old_cx = TypeCx {
             old: cx.old,
             new: cx.old,
+            budget: cx.budget.clone(),
+            truncated_incomplete: cx.truncated_incomplete.clone(),
         };
         for call in calls::extreme_shapes(os) {
             let Some(types) = arg_types(os, &call) else { continue };
@@ -257,6 +285,7 @@ pub fn compare_callable(
                         if !rets.is_empty() {
                             let got = Ty::union(rets);
                             if &got != or {
+                                cx.record_truncation_if_diff(&got, or);
                                 let t = cx.new_into_old().check(&got, or);
                                 out.push(
                                     "PY-RETURN-TYPE-WIDENED",
@@ -314,6 +343,7 @@ pub fn compare_attribute(
     if ot == nt {
         return out.findings;
     }
+    cx.record_truncation_if_diff(ot, nt);
     let read = cx.new_into_old().check(nt, ot);
     if read != Tri::Yes {
         out.push(

@@ -1026,17 +1026,22 @@ pub fn check(old_input: &str, new_input: &str, opts: &CheckOptions) -> Result<Re
     }
     let old_rt = surface_for(&old_s, Consumer::PyRuntime);
     let new_rt = surface_for(&new_s, Consumer::PyRuntime);
-    let mut findings = crate::diff::python::diff(old_rt, new_rt, Consumer::PyRuntime);
+    let rt_diff = crate::diff::python::diff_checked(old_rt, new_rt, Consumer::PyRuntime);
+    let mut findings = rt_diff.findings;
     let old_ty = surface_for(&old_s, Consumer::PyTyping);
     let new_ty = surface_for(&new_s, Consumer::PyTyping);
     // The typing surface repeats most runtime findings; keep only what it adds.
     let seen: std::collections::BTreeSet<(&str, String)> =
         findings.iter().map(|f| (f.rule, f.symbol.clone())).collect();
-    let typing_findings: Vec<Finding> = crate::diff::python::diff(old_ty, new_ty, Consumer::PyTyping)
+    let ty_diff = crate::diff::python::diff_checked(old_ty, new_ty, Consumer::PyTyping);
+    let typing_findings: Vec<Finding> = ty_diff
+        .findings
         .into_iter()
         .filter(|f| !seen.contains(&(f.rule, f.symbol.clone())))
         .collect();
     findings.extend(typing_findings);
+    let py_budget_exhausted = rt_diff.budget_exhausted || ty_diff.budget_exhausted;
+    let py_truncated_incomplete = rt_diff.truncated_incomplete || ty_diff.truncated_incomplete;
     let wd = crate::diff::wheel::diff(old_rt, new_rt);
     let (wheel_findings, wheel_notes) = (wd.findings, wd.notes);
     findings
@@ -1072,6 +1077,17 @@ pub fn check(old_input: &str, new_input: &str, opts: &CheckOptions) -> Result<Re
     notes.extend(wheel_notes);
     let mut complete =
         !(old_rt.incomplete || new_rt.incomplete || old_ty.incomplete || new_ty.incomplete || wheel_incomplete);
+    if py_truncated_incomplete {
+        notes.push(
+            "truncated annotation differed or was truncated on only one side; type comparison is incomplete"
+                .to_string(),
+        );
+        complete = false;
+    }
+    if py_budget_exhausted {
+        notes.push("type-assignability work budget exceeded; remaining type checks reported as review".to_string());
+        complete = false;
+    }
     if findings.len() > MAX_FINDINGS {
         notes.push(format!(
             "{} findings; only the first {MAX_FINDINGS} are reported",
@@ -1132,11 +1148,16 @@ fn check_ts(
 ) -> Result<Report, CheckError> {
     let cx = crate::diff::ts::TsCx::new(old, new);
     let mut findings = crate::diff::ts::diff(&cx);
+    let ts_budget_exhausted = cx.budget_exhausted();
     let mut policy_outcome = apply_waivers_and_overrides(&mut findings, opts, as_of_str, as_of_ymd);
     findings.sort_by(|a, b| (a.severity, &a.symbol, a.rule).cmp(&(b.severity, &b.symbol, b.rule)));
     let mut notes: Vec<String> = old.notes.iter().map(|n| format!("old: {n}")).collect();
     notes.extend(new.notes.iter().map(|n| format!("new: {n}")));
     let mut complete = !(old.incomplete || new.incomplete);
+    if ts_budget_exhausted {
+        notes.push("type-assignability work budget exceeded; remaining type checks reported as review".to_string());
+        complete = false;
+    }
     if findings.len() > MAX_FINDINGS {
         notes.push(format!(
             "{} findings; only the first {MAX_FINDINGS} are reported",

@@ -4,10 +4,78 @@
 //! `sup_w`) is expected?" with `Yes`, `No` or `Unknown`. Only `No` supports a definite finding; anything the model
 //! cannot decide is `Unknown`.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 
 use crate::model::{ItemKind, Lang, Surface};
 use crate::ty::{FnTy, Lit, Prim, Ty};
+
+/// Maximum structural recursion depth for `named_ts` / `Named` expansions.
+pub const MAX_NAMED_DEPTH: usize = 32;
+/// Maximum combined AST node count of type arguments before `named_ts` aborts expansion.
+pub const MAX_TYPE_ARG_NODES: usize = 1_024;
+/// Maximum AST nodes produced by a single `expand()` / `substitute()` call.
+pub const MAX_EXPAND_NODES: usize = 4_096;
+/// Maximum assignability steps allowed for a single `Checker` before answering `Unknown`.
+pub const PER_CHECK_STEP_BUDGET: u64 = 50_000;
+/// Default cumulative assignability step budget across an entire comparison.
+pub const DEFAULT_MAX_TOTAL_ASSIGN_STEPS: u64 = 1_000_000;
+
+/// Cumulative assignability step budget shared across all [`Checker`] instances of one comparison.
+#[derive(Debug)]
+pub struct ComparisonBudget {
+    max_total_steps: u64,
+    total_steps: Cell<u64>,
+    exhausted: Cell<bool>,
+}
+
+impl Default for ComparisonBudget {
+    fn default() -> Self {
+        Self::new(DEFAULT_MAX_TOTAL_ASSIGN_STEPS)
+    }
+}
+
+impl ComparisonBudget {
+    /// Create a whole-comparison budget allowing at most `max_total_steps` assignability steps.
+    pub fn new(max_total_steps: u64) -> Self {
+        ComparisonBudget {
+            max_total_steps,
+            total_steps: Cell::new(0),
+            exhausted: Cell::new(false),
+        }
+    }
+
+    /// Consume one step; returns `false` and latches `exhausted` once the budget is exceeded.
+    #[inline]
+    pub fn consume(&self) -> bool {
+        if self.exhausted.get() {
+            return false;
+        }
+        let next = self.total_steps.get().saturating_add(1);
+        self.total_steps.set(next);
+        if next > self.max_total_steps {
+            self.exhausted.set(true);
+            false
+        } else {
+            true
+        }
+    }
+
+    /// Whether the whole-comparison assignability budget was exhausted.
+    pub fn is_exhausted(&self) -> bool {
+        self.exhausted.get()
+    }
+
+    /// Total assignability steps consumed across all checkers sharing this budget.
+    pub fn total_steps(&self) -> u64 {
+        self.total_steps.get()
+    }
+
+    /// Configured step limit.
+    pub fn max_total_steps(&self) -> u64 {
+        self.max_total_steps
+    }
+}
 
 /// Tri-state answer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -214,16 +282,15 @@ pub struct Checker<'a> {
 }
 
 /// State shared by a checker and its flipped copies: comparisons in progress (assumed related, coinductively),
-/// finished comparisons (memoised) and a step budget so pathological type graphs end in `Unknown`, not a hang.
+/// finished comparisons (memoised), recursion depth, and step budgets so pathological type graphs end in `Unknown`.
 #[derive(Default)]
 struct Shared {
     in_progress: RefCell<std::collections::HashSet<(usize, String, String)>>,
     memo: RefCell<std::collections::HashMap<(usize, String, String), Tri>>,
-    steps: std::cell::Cell<u64>,
+    steps: Cell<u64>,
+    named_depth: Cell<usize>,
+    comparison_budget: Option<Rc<ComparisonBudget>>,
 }
-
-/// Maximum structural comparison steps per checker before answering `Unknown`.
-const STEP_BUDGET: u64 = 200_000;
 
 impl<'a> Checker<'a> {
     /// A checker for values of `sub_w` flowing into `sup_w`.
@@ -233,7 +300,7 @@ impl<'a> Checker<'a> {
             sup_w,
             lang,
             trusted: None,
-            shared: std::rc::Rc::new(Shared::default()),
+            shared: Rc::new(Shared::default()),
         }
     }
 
@@ -241,6 +308,32 @@ impl<'a> Checker<'a> {
     pub fn with_trusted(mut self, trusted: &'a std::collections::BTreeSet<String>) -> Self {
         self.trusted = Some(trusted);
         self
+    }
+
+    /// Attach a whole-comparison assignability budget shared across all checkers in one diff.
+    pub fn with_budget(mut self, budget: Rc<ComparisonBudget>) -> Self {
+        self.shared = Rc::new(Shared {
+            comparison_budget: Some(budget),
+            ..Shared::default()
+        });
+        self
+    }
+
+    /// Number of assignability steps executed by this checker.
+    pub fn steps(&self) -> u64 {
+        self.shared.steps.get()
+    }
+
+    #[inline]
+    fn consume_step(&self) -> bool {
+        if let Some(cb) = &self.shared.comparison_budget
+            && !cb.consume()
+        {
+            return false;
+        }
+        let steps = self.shared.steps.get().saturating_add(1);
+        self.shared.steps.set(steps);
+        steps <= PER_CHECK_STEP_BUDGET
     }
 
     /// The same checker with worlds swapped (for contravariant positions).
@@ -260,9 +353,15 @@ impl<'a> Checker<'a> {
 
     /// Is `sub` assignable to `sup`?
     pub fn check(&self, sub: &Ty, sup: &Ty) -> Tri {
-        // Equal Python types are equal. Equal TypeScript types can still differ through a changed declaration
-        // they reference, which `named_ts` resolves.
-        if sub == sup && !sub.has_opaque() && (self.lang == Lang::Python || !has_named(sub)) {
+        if !self.consume_step() {
+            return Tri::Unknown;
+        }
+        // Equal Python types are equal (including identical SHA-256 content-fingerprinted truncation markers).
+        // Equal TypeScript types can still differ through a changed declaration they reference, which `named_ts` resolves.
+        if sub == sup
+            && (!sub.has_opaque() || (self.lang == Lang::Python && sub.only_truncated_opaque()))
+            && (self.lang == Lang::Python || !has_named(sub))
+        {
             return Tri::Yes;
         }
         match (sub, sup) {
@@ -502,77 +601,211 @@ fn has_named(t: &Ty) -> bool {
     }
 }
 
-/// Structural view of a declaration (class instance side, interface, object alias) with type arguments substituted.
-fn substitute(t: &Ty, map: &[(String, Ty)]) -> Ty {
+/// Count AST nodes in `t`, short-circuiting immediately once the total exceeds `limit`.
+pub fn ty_nodes_bounded(t: &Ty, limit: usize) -> usize {
+    fn visit(t: &Ty, limit: usize, count: &mut usize) {
+        if *count > limit {
+            return;
+        }
+        *count = count.saturating_add(1);
+        if *count > limit {
+            return;
+        }
+        match t {
+            Ty::Named { args, .. } => {
+                for a in args {
+                    visit(a, limit, count);
+                    if *count > limit {
+                        return;
+                    }
+                }
+            }
+            Ty::Union(v) | Ty::Inter(v) => {
+                for x in v {
+                    visit(x, limit, count);
+                    if *count > limit {
+                        return;
+                    }
+                }
+            }
+            Ty::Array { elem, .. } => visit(elem, limit, count),
+            Ty::Tuple(v) => {
+                for e in v {
+                    visit(&e.ty, limit, count);
+                    if *count > limit {
+                        return;
+                    }
+                }
+            }
+            Ty::Fn(f) => {
+                visit(&f.ret, limit, count);
+                if let Some(ps) = &f.params {
+                    for p in ps {
+                        visit(&p.ty, limit, count);
+                        if *count > limit {
+                            return;
+                        }
+                    }
+                }
+            }
+            Ty::Object(o) => {
+                for m in o.members.values() {
+                    visit(&m.ty, limit, count);
+                    if *count > limit {
+                        return;
+                    }
+                }
+                for c in o.calls.iter().chain(o.ctors.iter()) {
+                    visit(&c.ret, limit, count);
+                    if let Some(ps) = &c.params {
+                        for p in ps {
+                            visit(&p.ty, limit, count);
+                            if *count > limit {
+                                return;
+                            }
+                        }
+                    }
+                }
+                for idx in &o.index {
+                    visit(&idx.key, limit, count);
+                    visit(&idx.value, limit, count);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut count = 0usize;
+    visit(t, limit, &mut count);
+    count
+}
+
+fn args_within_limit(args: &[Ty], limit: usize) -> bool {
+    let mut total = 0usize;
+    for a in args {
+        let rem = limit.saturating_sub(total);
+        let n = ty_nodes_bounded(a, rem);
+        total = total.saturating_add(n);
+        if total > limit {
+            return false;
+        }
+    }
+    true
+}
+
+/// Structural view of a declaration with type arguments substituted, bounded by `remaining` AST nodes.
+fn substitute_bounded(t: &Ty, map: &[(String, Ty)], remaining: &mut usize) -> Option<Ty> {
     use crate::ty::{FnTy, ObjMember, ObjTy, TupleElem};
-    let s = |x: &Ty| substitute(x, map);
+    if *remaining == 0 {
+        return None;
+    }
+    *remaining -= 1;
     match t {
-        Ty::Param(p) => map
-            .iter()
-            .find(|(n, _)| n == p)
-            .map_or_else(|| t.clone(), |(_, v)| v.clone()),
-        Ty::Named { path, args } => Ty::Named {
-            path: path.clone(),
-            args: args.iter().map(s).collect(),
+        Ty::Param(p) => match map.iter().find(|(n, _)| n == p) {
+            Some((_, v)) => {
+                let sz = ty_nodes_bounded(v, *remaining);
+                if sz > *remaining {
+                    *remaining = 0;
+                    return None;
+                }
+                *remaining -= sz;
+                Some(v.clone())
+            }
+            None => Some(t.clone()),
         },
-        Ty::Union(v) => Ty::union(v.iter().map(s).collect()),
-        Ty::Inter(v) => Ty::inter(v.iter().map(s).collect()),
-        Ty::Array { elem, readonly } => Ty::Array {
-            elem: Box::new(s(elem)),
+        Ty::Named { path, args } => {
+            let mut out = Vec::with_capacity(args.len());
+            for a in args {
+                out.push(substitute_bounded(a, map, remaining)?);
+            }
+            Some(Ty::Named {
+                path: path.clone(),
+                args: out,
+            })
+        }
+        Ty::Union(v) => {
+            let mut out = Vec::with_capacity(v.len());
+            for x in v {
+                out.push(substitute_bounded(x, map, remaining)?);
+            }
+            Some(Ty::union(out))
+        }
+        Ty::Inter(v) => {
+            let mut out = Vec::with_capacity(v.len());
+            for x in v {
+                out.push(substitute_bounded(x, map, remaining)?);
+            }
+            Some(Ty::inter(out))
+        }
+        Ty::Array { elem, readonly } => Some(Ty::Array {
+            elem: Box::new(substitute_bounded(elem, map, remaining)?),
             readonly: *readonly,
-        },
-        Ty::Tuple(v) => Ty::Tuple(
-            v.iter()
-                .map(|e| TupleElem {
-                    ty: s(&e.ty),
+        }),
+        Ty::Tuple(v) => {
+            let mut out = Vec::with_capacity(v.len());
+            for e in v {
+                out.push(TupleElem {
+                    ty: substitute_bounded(&e.ty, map, remaining)?,
                     optional: e.optional,
                     rest: e.rest,
-                })
-                .collect(),
-        ),
-        Ty::Fn(f) => Ty::Fn(Box::new(FnTy {
-            type_params: f.type_params.clone(),
-            params: f.params.as_ref().map(|ps| {
-                ps.iter()
-                    .map(|p| crate::ty::FnParam {
-                        name: p.name.clone(),
-                        ty: s(&p.ty),
-                        optional: p.optional,
-                        rest: p.rest,
-                    })
-                    .collect()
-            }),
-            ret: s(&f.ret),
-            construct: f.construct,
-        })),
-        Ty::Object(o) => Ty::Object(Box::new(ObjTy {
-            members: o
-                .members
-                .iter()
-                .map(|(k, m)| {
-                    (
-                        k.clone(),
-                        ObjMember {
-                            ty: s(&m.ty),
-                            optional: m.optional,
-                            readonly: m.readonly,
-                            method: m.method,
-                        },
-                    )
-                })
-                .collect(),
-            calls: o.calls.clone(),
-            ctors: o.ctors.clone(),
-            index: o.index.clone(),
-        })),
-        other => other.clone(),
+                });
+            }
+            Some(Ty::Tuple(out))
+        }
+        Ty::Fn(f) => {
+            let params = match &f.params {
+                None => None,
+                Some(ps) => {
+                    let mut out = Vec::with_capacity(ps.len());
+                    for p in ps {
+                        out.push(crate::ty::FnParam {
+                            name: p.name.clone(),
+                            ty: substitute_bounded(&p.ty, map, remaining)?,
+                            optional: p.optional,
+                            rest: p.rest,
+                        });
+                    }
+                    Some(out)
+                }
+            };
+            let ret = substitute_bounded(&f.ret, map, remaining)?;
+            Some(Ty::Fn(Box::new(FnTy {
+                type_params: f.type_params.clone(),
+                params,
+                ret,
+                construct: f.construct,
+            })))
+        }
+        Ty::Object(o) => {
+            let mut members = std::collections::BTreeMap::new();
+            for (k, m) in &o.members {
+                members.insert(
+                    k.clone(),
+                    ObjMember {
+                        ty: substitute_bounded(&m.ty, map, remaining)?,
+                        optional: m.optional,
+                        readonly: m.readonly,
+                        method: m.method,
+                    },
+                );
+            }
+            Some(Ty::Object(Box::new(ObjTy {
+                members,
+                calls: o.calls.clone(),
+                ctors: o.ctors.clone(),
+                index: o.index.clone(),
+            })))
+        }
+        other => Some(other.clone()),
     }
 }
 
-/// Expand a named TypeScript declaration into its structure, when the world knows it.
+/// Expand a named TypeScript declaration into its structure, bounded by [`MAX_EXPAND_NODES`].
 pub fn expand(world: &Surface, path: &str, args: &[Ty]) -> Option<Ty> {
     use crate::model::{Class, ClassKind, MemberKind};
     use crate::ty::{ObjMember, ObjTy};
+    if !args_within_limit(args, MAX_TYPE_ARG_NODES) {
+        return None;
+    }
     let item = world.decls.get(path)?;
     let bind = |params: &[crate::model::TypeParam]| -> Vec<(String, Ty)> {
         params
@@ -581,8 +814,9 @@ pub fn expand(world: &Surface, path: &str, args: &[Ty]) -> Option<Ty> {
             .map(|(i, p)| (p.name.clone(), args.get(i).cloned().unwrap_or(Ty::Any)))
             .collect()
     };
+    let mut remaining = MAX_EXPAND_NODES;
     match &item.kind {
-        ItemKind::TypeAlias { type_params, ty } => Some(substitute(ty, &bind(type_params))),
+        ItemKind::TypeAlias { type_params, ty } => substitute_bounded(ty, &bind(type_params), &mut remaining),
         ItemKind::Class(
             c @ Class {
                 kind: ClassKind::Class | ClassKind::Interface,
@@ -634,7 +868,7 @@ pub fn expand(world: &Surface, path: &str, args: &[Ty]) -> Option<Ty> {
                 };
                 o.members.insert(name.clone(), member);
             }
-            Some(substitute(&Ty::Object(Box::new(o)), &bind(&c.type_params)))
+            substitute_bounded(&Ty::Object(Box::new(o)), &bind(&c.type_params), &mut remaining)
         }
         _ => None,
     }
@@ -700,19 +934,49 @@ impl Checker<'_> {
             (Ty::Fn(a), Ty::Fn(b)) => self.functions_ts(a, b, false),
             (Ty::Object(a), Ty::Object(b)) => self.objects(a, b),
             (Ty::Named { path: a, args: aa }, Ty::Named { path: b, args: ba }) => self.named_ts(a, aa, b, ba),
-            (Ty::Named { path, args }, _) => match expand(self.sub_w, path, args) {
-                Some(x) => self.check(&x, sup),
-                None => Tri::Unknown,
-            },
-            (_, Ty::Named { path, args }) => match expand(self.sup_w, path, args) {
-                Some(x) => self.check(sub, &x),
-                None => Tri::Unknown,
-            },
+            (Ty::Named { path, args }, _) => {
+                let depth = self.shared.named_depth.get();
+                if depth >= MAX_NAMED_DEPTH || !args_within_limit(args, MAX_TYPE_ARG_NODES) {
+                    return Tri::Unknown;
+                }
+                match expand(self.sub_w, path, args) {
+                    Some(x) => {
+                        self.shared.named_depth.set(depth + 1);
+                        let r = self.check(&x, sup);
+                        self.shared.named_depth.set(depth);
+                        r
+                    }
+                    None => Tri::Unknown,
+                }
+            }
+            (_, Ty::Named { path, args }) => {
+                let depth = self.shared.named_depth.get();
+                if depth >= MAX_NAMED_DEPTH || !args_within_limit(args, MAX_TYPE_ARG_NODES) {
+                    return Tri::Unknown;
+                }
+                match expand(self.sup_w, path, args) {
+                    Some(x) => {
+                        self.shared.named_depth.set(depth + 1);
+                        let r = self.check(sub, &x);
+                        self.shared.named_depth.set(depth);
+                        r
+                    }
+                    None => Tri::Unknown,
+                }
+            }
             _ => Tri::Unknown,
         }
     }
 
     fn named_ts(&self, a: &str, aa: &[Ty], b: &str, ba: &[Ty]) -> Tri {
+        // Enforce all structural, depth, and budget caps BEFORE formatting cache keys or calling `expand()`.
+        let depth = self.shared.named_depth.get();
+        if depth >= MAX_NAMED_DEPTH {
+            return Tri::Unknown;
+        }
+        if !args_within_limit(aa, MAX_TYPE_ARG_NODES) || !args_within_limit(ba, MAX_TYPE_ARG_NODES) {
+            return Tri::Unknown;
+        }
         let dir = self.sub_w as *const Surface as usize;
         let key = (dir, format!("{a}{aa:?}"), format!("{b}{ba:?}"));
         if self.shared.in_progress.borrow().contains(&key) {
@@ -720,11 +984,6 @@ impl Checker<'_> {
         }
         if let Some(t) = self.shared.memo.borrow().get(&key) {
             return *t;
-        }
-        let steps = self.shared.steps.get() + 1;
-        self.shared.steps.set(steps);
-        if steps > STEP_BUDGET {
-            return Tri::Unknown;
         }
         let ea = expand(self.sub_w, a, aa);
         let eb = expand(self.sup_w, b, ba);
@@ -753,7 +1012,9 @@ impl Checker<'_> {
         match (ea, eb) {
             (Some(x), Some(y)) => {
                 self.shared.in_progress.borrow_mut().insert(key.clone());
+                self.shared.named_depth.set(depth + 1);
                 let r = self.check(&x, &y);
+                self.shared.named_depth.set(depth);
                 self.shared.in_progress.borrow_mut().remove(&key);
                 self.shared.memo.borrow_mut().insert(key, r);
                 r

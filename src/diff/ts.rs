@@ -2,7 +2,9 @@
 //! parameter counts. Typed comparisons are added on top of these.
 
 use std::collections::BTreeSet;
+use std::rc::Rc;
 
+use crate::assign::{Checker, ComparisonBudget, Tri};
 use crate::finding::{Consumer, Finding, Severity};
 use crate::model::*;
 use crate::ts::extract::{MeaningMap, Meanings};
@@ -19,6 +21,8 @@ pub struct TsCx<'a> {
     pub new_meanings: &'a MeaningMap,
     /// Canonical paths of OLD's exported declarations.
     pub trusted: BTreeSet<String>,
+    /// Shared whole-comparison assignability step budget.
+    pub budget: Rc<ComparisonBudget>,
 }
 
 fn f(
@@ -501,7 +505,6 @@ fn class(symbol: &str, display: &str, oc: &Class, nc: &Class, ol: &Loc, nl: &Loc
 // ---------------------------------------------------------------------------------------------------------------
 // Typed comparisons (strict mode)
 
-use crate::assign::{Checker, Tri};
 use crate::ty::{Prim, Ty};
 
 impl<'a> TsCx<'a> {
@@ -518,13 +521,35 @@ impl<'a> TsCx<'a> {
                 .flat_map(|m| m.exports.values())
                 .map(|i| i.canonical.clone())
                 .collect(),
+            budget: Rc::new(ComparisonBudget::default()),
         }
     }
+
+    /// Override the whole-comparison assignability budget.
+    pub fn with_budget(mut self, budget: Rc<ComparisonBudget>) -> Self {
+        self.budget = budget;
+        self
+    }
+
+    /// Whether the whole-comparison assignability step budget was exhausted.
+    pub fn budget_exhausted(&self) -> bool {
+        self.budget.is_exhausted()
+    }
+
+    /// Total assignability steps consumed across all checkers in this comparison.
+    pub fn total_assign_steps(&self) -> u64 {
+        self.budget.total_steps()
+    }
+
     fn flows_into_new(&self) -> Checker<'_> {
-        Checker::new(self.old, self.new, Lang::TypeScript).with_trusted(&self.trusted)
+        Checker::new(self.old, self.new, Lang::TypeScript)
+            .with_trusted(&self.trusted)
+            .with_budget(self.budget.clone())
     }
     fn flows_into_old(&self) -> Checker<'_> {
-        Checker::new(self.new, self.old, Lang::TypeScript).with_trusted(&self.trusted)
+        Checker::new(self.new, self.old, Lang::TypeScript)
+            .with_trusted(&self.trusted)
+            .with_budget(self.budget.clone())
     }
 }
 
@@ -560,7 +585,9 @@ fn typed_calls(cx: &TsCx<'_>, symbol: &str, display: &str, old: &Callable, new: 
             let args: Vec<Ty> = fixed.iter().take(k).map(|p| param_ty(p)).collect();
             // TypeScript picks the first overload that accepts the call: if, in OLD, an earlier overload already
             // takes these arguments, this overload does not own the call.
-            let own = Checker::new(cx.old, cx.old, Lang::TypeScript).with_trusted(&cx.trusted);
+            let own = Checker::new(cx.old, cx.old, Lang::TypeScript)
+                .with_trusted(&cx.trusted)
+                .with_budget(cx.budget.clone());
             let earlier = old.sigs[..k_idx].iter().any(|prev| {
                 accepts(prev, k) && {
                     let pf: Vec<&Param> = prev.params.iter().filter(|p| p.kind != ParamKind::VarPos).collect();
